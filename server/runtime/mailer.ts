@@ -55,6 +55,27 @@ export class Mailer {
 		return this.config.kind !== "none";
 	}
 
+	/** Create a fresh Mailer with updated runtime/database settings. */
+	withConfig(config: MailerConfig): SendEmail & Mailer {
+		return new Mailer(config) as unknown as SendEmail & Mailer;
+	}
+
+	/** Verify SMTP connectivity (throws with provider error if credentials or host fail). */
+	async verify(): Promise<void> {
+		if (this.config.kind === "smtp" && this.transporter) {
+			await this.transporter.verify();
+			return;
+		}
+		if (this.config.kind === "cloudflare") {
+			const response = await fetch("https://api.cloudflare.com/client/v4/user/tokens/verify", {
+				headers: { Authorization: `Bearer ${this.config.token}` },
+			});
+			if (!response.ok) throw new Error(`Cloudflare token check failed (${response.status})`);
+			return;
+		}
+		throw new Error("No outbound mailer is configured");
+	}
+
 	async send(message: Builder): Promise<{ messageId: string }> {
 		const messageId = message.headers?.["Message-ID"] ?? messageIdFor(message.from);
 		const headers = Object.fromEntries(Object.entries(message.headers ?? {}).filter(([key]) => key.toLowerCase() !== "message-id"));

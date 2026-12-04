@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { domains } from "@/db/schema";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
 import { canManageDomains } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
@@ -18,7 +18,7 @@ type Params = { params: Promise<{ id: string }> };
 /** Chooses which provider receives mail for this domain. DNS is changed by that provider's own Setup. */
 export async function PUT(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
@@ -42,7 +42,7 @@ export async function PUT(request: Request, { params }: Params) {
 /** Which providers still have receiving configuration for this domain. */
 export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	const domain = await getDomainForUser(env, user.id, id);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -52,7 +52,7 @@ export async function GET(request: Request, { params }: Params) {
 /** Removes the configuration of a provider this domain is not receiving through. */
 export async function DELETE(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });

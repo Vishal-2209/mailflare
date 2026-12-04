@@ -1,4 +1,4 @@
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { readRawBody } from "@/lib/http/request";
 import { isVercelRuntime } from "@/lib/runtime";
@@ -20,7 +20,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ nam
 	if (!isVercelRuntime()) return new Response("Not found", { status: 404 });
 	const { name } = await params;
 	if (!isQueueName(name)) return new Response("Not found", { status: 404 });
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const config = readQStashConfig(env as unknown as Record<string, string | undefined>);
 	if (!config) return new Response("Not found", { status: 404 });
 	let text: string;

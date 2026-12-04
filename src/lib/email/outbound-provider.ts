@@ -6,6 +6,7 @@ import { sendSesEmail } from "@/lib/aws/ses";
 import { getEmailAddress } from "@/lib/email/address";
 import { fetchSentMessageId, resendClient, resendOmittedHeaders, resendSetsMessageId, type ResendClient } from "@/lib/email/resend-api";
 import type { OutboundProviderConfig, OutboundProviderMessage, ResendKeyStatus } from "@/lib/email/outbound-provider-types";
+import { withPlatformMailSettings } from "@/lib/platform-settings";
 
 /**
  * Each domain picks its own sender: Cloudflare Email Sending, Resend, or none
@@ -119,7 +120,8 @@ export async function sendThroughProvider(
 ): Promise<{ messageId: string }> {
 	if (config.provider === "resend") return sendWithResend(env, resendClient(env, config.apiKey), message, idempotencyKey);
 	if (config.provider === "ses") return sendSesEmail(config.config, message);
-	const response = await env.EMAIL.send({
+	const resolvedEnv = await withPlatformMailSettings(env);
+	const response = await resolvedEnv.EMAIL.send({
 		from: message.from,
 		to: message.to,
 		...(message.cc?.length ? { cc: message.cc } : {}),

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { intakeIncomingMail } from "@/lib/email/intake";
 import { verifyInboundSignature, verifyInboundSignatureV2 } from "@/lib/email/intake-signature";
 import { inboundAttachmentLimitReasonFromRaw } from "@/lib/email/inbound-attachments";
@@ -20,7 +20,7 @@ const MAX_RELAY_BYTES = 25 * 1024 * 1024;
  * relay whether to reject or forward, since only it can act on the live message.
  */
 export async function POST(request: Request) {
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const secret = env.INBOUND_WEBHOOK_SECRET?.trim();
 	if (!secret) return NextResponse.json({ error: "INBOUND_WEBHOOK_SECRET is not configured" }, { status: 503 });
 

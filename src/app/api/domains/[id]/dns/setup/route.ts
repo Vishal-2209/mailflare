@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { getDb } from "@/db";
 import { domains } from "@/db/schema";
 import { requireUser } from "@/lib/auth/cookies";
@@ -20,7 +20,7 @@ const DNS_RECORDS: DnsAuthRecord[] = ["mx", "spf", "dkim", "dmarc"];
 
 export async function POST(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });

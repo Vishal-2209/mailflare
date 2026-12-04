@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
 import { sendEmailSchema } from "@/lib/validators";
 import { sendEmail } from "@/lib/email/send";
@@ -18,7 +18,7 @@ import { getRequestLocale } from "@/lib/i18n/server";
 import { resolveUploadedRequest } from "@/lib/uploads/direct";
 
 export async function POST(request: Request) {
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	let input;
 	try {

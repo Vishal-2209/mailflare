@@ -3,6 +3,7 @@
 import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { Toaster } from "react-hot-toast";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
@@ -389,7 +390,11 @@ export default function DomainsPage() {
                 : t("domains.descriptionManual")}
           </p>
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline">
+            <Link href="/general#mail-providers">SMTP &amp; Cloudflare</Link>
+          </Button>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
             <Button className={mobilePrimaryActionClass}>
               <Plus className="h-4 w-4" />
@@ -534,6 +539,7 @@ export default function DomainsPage() {
             </div>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
       <section className="space-y-3">
         {/* <div className="flex items-center justify-between">

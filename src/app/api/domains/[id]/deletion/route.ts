@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { canManageDomains } from "@/lib/auth/admin";
 import { requireUser } from "@/lib/auth/cookies";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { cancelDomainDeletion, getDomainDeletionPreview } from "@/lib/domains/deletion";
 import { deletionErrorResponse } from "@/lib/domains/deletion-response";
 import { getDomainForUser } from "@/lib/domains/service";
@@ -11,7 +11,7 @@ type Params = { params: Promise<{ id: string }> };
 
 async function authorize(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
 	const domain = await getDomainForUser(env, user.id, id);

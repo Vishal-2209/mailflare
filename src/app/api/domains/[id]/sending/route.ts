@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { domains } from "@/db/schema";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
 import { canManageDomains } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
@@ -32,7 +32,7 @@ const schema = z.object({ provider: z.enum(["none", "cloudflare", "resend", "ses
  */
 export async function PUT(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
@@ -75,7 +75,7 @@ export async function PUT(request: Request, { params }: Params) {
 /** Which providers have leftover configuration for this domain (null = could not tell). */
 export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	const domain = await getDomainForUser(env, user.id, id);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -99,7 +99,7 @@ const removeSchema = z.object({ target: z.enum(["cloudflare", "resend", "ses"]) 
 /** Removes the config of a provider this domain is not using. */
 export async function DELETE(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });

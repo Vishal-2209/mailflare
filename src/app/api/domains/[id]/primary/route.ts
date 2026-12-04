@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
 import { isPrimaryAdmin } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
@@ -15,7 +15,7 @@ type Params = { params: Promise<{ id: string }> };
 /** The domain, when this request may make it the primary one. */
 async function authorize(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!isPrimaryAdmin(user)) return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
 	const domain = await getDomainForUser(env, user.id, id);

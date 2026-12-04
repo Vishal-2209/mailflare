@@ -1620,6 +1620,14 @@ export const appSettings = sqliteTable("app_settings", {
 	resendEventsWebhookSecret: text("resend_events_webhook_secret"),
 	/** JSON: the SNS topic, URL token and SES identities that feed bounces and complaints (see src/lib/deliverability/ses-feed.ts). */
 	sesFeedback: text("ses_feedback"),
+	/** Outbound SMTP connection URL (Gmail SMTP or custom relay); falls back to SMTP_URL env var. */
+	smtpUrl: text("smtp_url"),
+	/** Cloudflare Account ID and API token for DNS/Email Routing/Sending; fall back to CF_ACCOUNT_ID / CF_TOKEN. */
+	cfAccountId: text("cf_account_id"),
+	cfToken: text("cf_token"),
+	cfEmailWorkerName: text("cf_email_worker_name"),
+	/** Shared HMAC secret for the Cloudflare inbound email relay; falls back to INBOUND_WEBHOOK_SECRET. */
+	inboundWebhookSecret: text("inbound_webhook_secret"),
 	updatedAt: timestamp("updated_at")
 		.notNull()
 		.$defaultFn(() => new Date()),

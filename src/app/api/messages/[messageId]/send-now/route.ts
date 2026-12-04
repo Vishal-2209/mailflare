@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { messages } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth/cookies";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { sendScheduledMessageNow } from "@/lib/email/send";
 
@@ -16,7 +16,7 @@ export async function POST(
 	{ params }: { params: Promise<{ messageId: string }> },
 ) {
 	const { messageId } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await getCurrentUser(env, request);
 	if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

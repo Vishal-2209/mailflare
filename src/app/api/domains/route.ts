@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { requireUser } from "@/lib/auth/cookies";
 import { canManageDomains, isPrimaryAdmin } from "@/lib/auth/admin";
 import { getStoredPrimaryDomainId } from "@/lib/domains/primary";
@@ -16,7 +16,7 @@ import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getDomainPlatform } from "@/lib/domains/platform";
 
 export async function GET(request: NextRequest) {
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	const storedPrimaryId = await getStoredPrimaryDomainId(env);
 	// Only the primary admin's own list can tell which domain is primary when none was chosen yet.
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: Request) {
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const user = await requireUser(env, request);
 	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });

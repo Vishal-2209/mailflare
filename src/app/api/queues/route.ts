@@ -1,4 +1,4 @@
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { isVercelRuntime } from "@/lib/runtime";
 import type { VercelQueueMessage, VercelQueues } from "../../../../server/runtime/vercel-queue";
 import { consumeVercelQueueMessage, vercelQueueRetry } from "../../../../server/runtime/vercel-queue-consumer";
@@ -14,7 +14,7 @@ export const maxDuration = 300;
  */
 export async function POST(request: Request) {
 	if (!isVercelRuntime()) return new Response("Not found", { status: 404 });
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const queues = (env as unknown as { VERCEL_QUEUES?: VercelQueues }).VERCEL_QUEUES;
 	if (!queues) return new Response("Not found", { status: 404 });
 	const consume = queues.handleCallback<VercelQueueMessage>(

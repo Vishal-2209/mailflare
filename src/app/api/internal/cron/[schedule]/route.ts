@@ -1,5 +1,5 @@
 import { timingSafeEqualText } from "@/lib/api-keys";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { isVercelRuntime } from "@/lib/runtime";
 import { autoUpdateJob } from "@/lib/scheduled/auto-update-job";
 import { dailyJobs, frequentJobs, runScheduledJob } from "@/lib/scheduled/jobs";
@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ sche
 	if (!isVercelRuntime()) return new Response("Not found", { status: 404 });
 	const { schedule } = await params;
 	if (schedule !== "frequent" && schedule !== "daily") return new Response("Not found", { status: 404 });
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const secret = (env as unknown as { CRON_SECRET?: string }).CRON_SECRET?.trim();
 	if (!secret || !timingSafeEqualText(request.headers.get("authorization") ?? "", `Bearer ${secret}`)) {
 		return Response.json({ error: "Unauthorized" }, { status: 401 });

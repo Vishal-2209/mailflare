@@ -3,6 +3,7 @@ import { getNodeEnv } from "@/lib/runtime";
 import { getD1Session, withD1Session } from "@/lib/d1-session-context";
 import { withDatabase } from "@/db/with-database";
 import { withStorage } from "@/lib/storage";
+import { withPlatformMailSettings } from "@/lib/platform-settings";
 
 export function getEnv(): CloudflareEnv {
 	const base = getNodeEnv() ?? (env as CloudflareEnv);
@@ -11,5 +12,5 @@ export function getEnv(): CloudflareEnv {
 }
 
 export async function getEnvAsync(): Promise<CloudflareEnv> {
-	return getEnv();
+	return withPlatformMailSettings(getEnv());
 }

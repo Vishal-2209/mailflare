@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
 import { canManageDomains } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
@@ -14,7 +14,7 @@ const MIGRATION_REQUIRED = { error: "Apply pending database migrations first", c
 
 export async function GET(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return auth.error;
 	if (!canManageDomains(auth.user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: Params) {
 /** Sets (or clears, with an empty hostname) the host that serves this domain's read-receipt pixels. */
 export async function PUT(request: Request, { params }: Params) {
 	const { id } = await params;
-	const env = getEnv();
+	const env = await getEnvAsync();
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return auth.error;
 	if (!canManageDomains(auth.user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });

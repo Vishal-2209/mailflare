@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { verifyUploadRequestSignature } from "@/lib/email/intake-signature";
 import { readJsonObject } from "@/lib/http/request";
 import { RELAY_UPLOAD_OWNER } from "@/lib/uploads/constants";
@@ -14,7 +14,7 @@ const MAX_RELAY_BYTES = 25 * 1024 * 1024;
  * elsewhere 404, which tells the relay to post the message directly). Signed with INBOUND_WEBHOOK_SECRET.
  */
 export async function POST(request: Request) {
-	const env = getEnv();
+	const env = await getEnvAsync();
 	if (!directUploadsEnabled(env)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 	const secret = env.INBOUND_WEBHOOK_SECRET?.trim();
 	if (!secret) return NextResponse.json({ error: "INBOUND_WEBHOOK_SECRET is not configured" }, { status: 503 });
