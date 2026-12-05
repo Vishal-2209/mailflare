@@ -15,6 +15,8 @@ export type ConversationPageInput = {
 
 export type ConversationPage = {
 	ids: string[];
+	/** Thread keys corresponding to `ids`, so callers can fetch members in parallel with rows. */
+	keys: string[];
 	/** Matching conversations, which pagination counts. */
 	total: number;
 	/** Matching messages across all those conversations. */

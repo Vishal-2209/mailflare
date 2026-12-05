@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth/cookies";
 import { getDb } from "@/db";
 import { messageAttachments, messages, outboundJobs } from "@/db/schema";
 import { isInviteAttachment } from "@/lib/calendar/invite-attachment";
-import { getContactDisplayNameMap } from "@/lib/contacts/service";
+import { getContactCardMap } from "@/lib/contacts/service";
 import { getPartyDisplayName } from "@/lib/contacts/utils";
 import { getFirstEmailAddressEntry, normalizeEmailAddress } from "@/lib/email/address";
 import { getMailboxAccessLevel, hasMailboxPermission, listAccessibleMailboxes } from "@/lib/mailboxes/access";
@@ -92,8 +92,11 @@ export async function GET(request: Request) {
 		conditions.push(isNull(messages.folderId));
 		conditions.push(or(isNull(messages.snoozedUntil), lte(messages.snoozedUntil, new Date()))!);
 		// Promotions is its own view, only for mailboxes that turned it on; the Inbox hides what `separate` mailboxes moved there.
-		const hidden = await categoryScopeCondition(db, mailboxId ? [mailboxId] : accessibleMailboxIds, category ? "promotions" : "inbox");
-		if (hidden) conditions.push(hidden);
+		const targetMailboxIds = mailboxId ? [mailboxId] : accessibleMailboxIds;
+		if (targetMailboxIds.length > 0) {
+			const hidden = await categoryScopeCondition(db, targetMailboxIds, category ? "promotions" : "inbox");
+			if (hidden) conditions.push(hidden);
+		}
 	}
 	if (starred === "true") {
 		conditions.push(eq(messages.starred, true));
@@ -138,17 +141,18 @@ export async function GET(request: Request) {
 		const page = await loadConversationPage({ db, where, offset, limit });
 		total = page.total;
 		messageTotal = page.messageTotal;
-		rows = page.ids.length
-			? await selectInBatches(page.ids, (batch) => db.select(messageListColumns).from(messages).where(and(where, inArray(messages.id, batch))))
-			: [];
-		const rowById = new Map(rows.map((row) => [row.id, row]));
-		rows = page.ids.map((id) => rowById.get(id)).filter((row): row is ListMessage => !!row);
-		const keys = rows.map((row) => row.threadId ?? row.id);
-		if (keys.length > 0) {
-			const members = await selectInBatches(keys, (batch) => db
-				.select({ id: messages.id, key: threadKey, read: messages.read })
-				.from(messages)
-				.where(and(where, inArray(threadKey, batch))));
+		if (page.ids.length > 0) {
+			const [fetchedRows, members] = await Promise.all([
+				selectInBatches(page.ids, (batch) => db.select(messageListColumns).from(messages).where(and(where, inArray(messages.id, batch)))),
+				page.keys.length > 0
+					? selectInBatches(Array.from(new Set(page.keys)), (batch) => db
+						.select({ id: messages.id, key: threadKey, read: messages.read })
+						.from(messages)
+						.where(and(where, inArray(threadKey, batch))))
+					: Promise.resolve([]),
+			]);
+			const rowById = new Map(fetchedRows.map((row) => [row.id, row]));
+			rows = page.ids.map((id) => rowById.get(id)).filter((row): row is ListMessage => !!row);
 			for (const member of members) {
 				const list = threadMessageIds.get(member.key) ?? [];
 				list.push(member.id);
@@ -158,6 +162,8 @@ export async function GET(request: Request) {
 				if (!member.read) counts.unread += 1;
 				scopedThreadCounts.set(member.key, counts);
 			}
+		} else {
+			rows = [];
 		}
 	} else {
 		const [totals, pageRows] = await Promise.all([
@@ -173,6 +179,9 @@ export async function GET(request: Request) {
 		total = totals[0]?.total ?? 0;
 		messageTotal = total;
 		rows = pageRows;
+	}
+	if (rows.length === 0) {
+		return NextResponse.json({ messages: [], total, messageTotal, limit, offset, grouped: groupByThread });
 	}
 	// Conversation sizes for the rows on this page, so the list can show "(3)"
 	// next to a subject the way threaded clients do.
@@ -195,7 +204,7 @@ export async function GET(request: Request) {
 				.where(and(scope, inArray(messages.threadId, batch), isNotNull(messages.threadId), notInArray(messages.status, ["draft", "trash"]), draftsVisibleTo(user.id)))
 				.groupBy(messages.threadId))
 			: [],
-		scheduled === "true" && rows.length > 0
+		scheduled === "true"
 			? selectInBatches(rows.map((row) => row.id), (batch) => db
 				.select({ messageId: outboundJobs.messageId, scheduledAt: outboundJobs.scheduledAt })
 				.from(outboundJobs)
@@ -210,7 +219,7 @@ export async function GET(request: Request) {
 		Promise.all(
 			Array.from(new Set(rows.map((message) => message.userId))).map(async (userId) => [
 				userId,
-				await getContactDisplayNameMap(
+				await getContactCardMap(
 					env,
 					userId,
 					rows
@@ -252,6 +261,7 @@ export async function GET(request: Request) {
 		const contactMap = contactMapsByUserId.get(message.userId);
 		const accountName = message.mailboxId ? mailboxNameMap.get(message.mailboxId) : null;
 		const firstTo = getFirstEmailAddressEntry(message.toAddr);
+		const fromContact = contactMap?.get(normalizeEmailAddress(message.fromAddr));
 		return {
 			...message,
 			snippet: message.snippet,
@@ -261,7 +271,8 @@ export async function GET(request: Request) {
 			...(noteSummaries.has(message.id) ? { noteCount: noteSummaries.get(message.id)!.count, notePreview: noteSummaries.get(message.id)!.preview } : {}),
 			fromContactName:
 				(message.direction === "outbound" ? accountName : null) ??
-				getPartyDisplayName(message.fromAddr, contactMap?.get(normalizeEmailAddress(message.fromAddr))),
+				getPartyDisplayName(message.fromAddr, fromContact),
+			fromContactHasAvatar: fromContact?.hasAvatar ?? false,
 			toContactName: getPartyDisplayName(firstTo, contactMap?.get(normalizeEmailAddress(firstTo))),
 			threadCount: threadStats?.total || 1,
 			threadUnread: (groupByThread ? folderUnread : threadStats?.unread) || 0,

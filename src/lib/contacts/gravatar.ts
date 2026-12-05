@@ -1,4 +1,5 @@
 import { contactAvatarKeyFor } from "./avatar";
+import { importBimiOrDomainLogo } from "./sender-logo";
 import { avatarPreviewKeyFor } from "@/lib/avatar-images";
 
 const MAX_GRAVATAR_SIZE = 2 * 1024 * 1024;
@@ -55,4 +56,14 @@ export async function importGravatarAvatar(
 	} catch {
 		return null;
 	}
+}
+
+export async function importSenderAvatar(
+	env: CloudflareEnv,
+	userId: string,
+	email: string,
+): Promise<string | null> {
+	const gravatar = await importGravatarAvatar(env, userId, email);
+	if (gravatar) return gravatar;
+	return importBimiOrDomainLogo(env, userId, email);
 }

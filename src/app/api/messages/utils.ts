@@ -26,7 +26,10 @@ export async function loadConversationPage({ db, where, offset, limit }: Convers
 	if (needed > SCAN_CAP) {
 		return loadConversationPageWindowed({ db, where, offset, limit });
 	}
+	// Run total distinct/message counts in parallel with the scan instead of awaiting sequentially after.
+	const totalsPromise = db.select({ total: countDistinct(threadKey), messageTotal: count() }).from(messages).where(where);
 	const headIds: string[] = [];
+	const headKeys: string[] = [];
 	const seen = new Set<string>();
 	let fetched = 0;
 	let exhausted = false;
@@ -45,21 +48,29 @@ export async function loadConversationPage({ db, where, offset, limit }: Convers
 			if (seen.has(row.key)) continue;
 			seen.add(row.key);
 			headIds.push(row.id);
+			headKeys.push(row.key);
 		}
 		// Threads averaging more than ~10 messages per head make the scan pay
 		// ~10 rows per head — the windowed plan wins on that shape, so bail
 		// early rather than discovering it at the cap.
 		if (headIds.length < needed && headIds.length * 10 < fetched) {
+			void totalsPromise.catch(() => undefined);
 			return loadConversationPageWindowed({ db, where, offset, limit });
 		}
 	}
 	// Only reachable on degenerate thread shapes; keep the old plan as the
 	// correctness net rather than walking the table forever.
 	if (!exhausted && headIds.length < needed) {
+		void totalsPromise.catch(() => undefined);
 		return loadConversationPageWindowed({ db, where, offset, limit });
 	}
-	const [totals] = await db.select({ total: countDistinct(threadKey), messageTotal: count() }).from(messages).where(where);
-	return { ids: headIds.slice(offset, offset + limit), total: totals?.total ?? 0, messageTotal: totals?.messageTotal ?? 0 };
+	const [totals] = await totalsPromise;
+	return {
+		ids: headIds.slice(offset, offset + limit),
+		keys: headKeys.slice(offset, offset + limit),
+		total: totals?.total ?? 0,
+		messageTotal: totals?.messageTotal ?? 0,
+	};
 }
 
 async function loadConversationPageWindowed({ db, where, offset, limit }: ConversationPageInput): Promise<ConversationPage> {
@@ -67,6 +78,7 @@ async function loadConversationPageWindowed({ db, where, offset, limit }: Conver
 	const ranked = db
 		.select({
 			id: messages.id,
+			key: threadKey.as("key"),
 			createdAt: messages.createdAt,
 			position: sql<number>`row_number() over (partition by ${threadKey} order by ${messages.createdAt} desc, ${messages.id} desc)`.as("position"),
 		})
@@ -78,7 +90,7 @@ async function loadConversationPageWindowed({ db, where, offset, limit }: Conver
 	const [totals, heads] = await Promise.all([
 		db.select({ total: countDistinct(threadKey), messageTotal: count() }).from(messages).where(where),
 		db
-			.select({ id: ranked.id })
+			.select({ id: ranked.id, key: ranked.key })
 			.from(ranked)
 			.where(eq(ranked.position, 1))
 			.orderBy(desc(ranked.createdAt), desc(ranked.id))
@@ -86,5 +98,10 @@ async function loadConversationPageWindowed({ db, where, offset, limit }: Conver
 			.offset(offset),
 	]);
 
-	return { ids: heads.map((head) => head.id), total: totals[0]?.total ?? 0, messageTotal: totals[0]?.messageTotal ?? 0 };
+	return {
+		ids: heads.map((head) => head.id),
+		keys: heads.map((head) => head.key),
+		total: totals[0]?.total ?? 0,
+		messageTotal: totals[0]?.messageTotal ?? 0,
+	};
 }

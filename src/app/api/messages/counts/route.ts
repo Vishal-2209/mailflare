@@ -43,35 +43,37 @@ export async function GET(request: Request) {
 
 	conditions.push(draftsVisibleTo(user.id));
 
-	const rows = await db
-		.select({
-			mailboxId: messages.mailboxId,
-			folderId: messages.folderId,
-			direction: messages.direction,
-			status: messages.status,
-			read: messages.read,
-			starred: messages.starred,
-			snoozedUntil: messages.snoozedUntil,
-			total: count(),
-			scheduledTotal: sql<number>`sum(case when ${scheduledMessageCondition(db)} then 1 else 0 end)`,
-		})
-		.from(messages)
-		.where(and(...conditions))
-		.groupBy(
-			messages.mailboxId,
-			messages.folderId,
-			messages.direction,
-			messages.status,
-			messages.read,
-			messages.starred,
-			messages.snoozedUntil,
-		);
+	// Run folder/mailbox counts and promotion mode lookup in parallel.
+	const [rows, modes] = await Promise.all([
+		db
+			.select({
+				mailboxId: messages.mailboxId,
+				folderId: messages.folderId,
+				direction: messages.direction,
+				status: messages.status,
+				read: messages.read,
+				starred: messages.starred,
+				snoozedUntil: messages.snoozedUntil,
+				total: count(),
+				scheduledTotal: sql<number>`sum(case when ${scheduledMessageCondition(db)} then 1 else 0 end)`,
+			})
+			.from(messages)
+			.where(and(...conditions))
+			.groupBy(
+				messages.mailboxId,
+				messages.folderId,
+				messages.direction,
+				messages.status,
+				messages.read,
+				messages.starred,
+				messages.snoozedUntil,
+			),
+		loadPromotionModes(db, mailboxIds),
+	]);
 
 	const counts = buildMessageCounts(rows);
 	counts.folders.scheduled.total = rows.reduce((total, row) => total + (Number(row.scheduledTotal) || 0), 0);
 
-	// Promotions get their own query, and only for mailboxes that opted in, so the grouped query above is unchanged.
-	const modes = await loadPromotionModes(db, mailboxIds);
 	counts.promotionModes = activePromotionModes(modes);
 	const activeIds = Object.keys(counts.promotionModes);
 	if (activeIds.length > 0) {

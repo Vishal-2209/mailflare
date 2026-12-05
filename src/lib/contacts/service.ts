@@ -7,7 +7,7 @@ import type { BlockContactInput, ContactCard, ContactDisplayName, ContactInput, 
 import type { ContactSource } from "@/lib/email/address-types";
 import { isMultiPartSuffix, isSharedMailDomain, registrableDomain } from "@/lib/spam/domain-utils";
 import { getContactId, getContactNameFromAddress, getPartyDisplayName } from "@/lib/contacts/utils";
-import { importGravatarAvatar } from "@/lib/contacts/gravatar";
+import { importSenderAvatar } from "@/lib/contacts/gravatar";
 
 export async function upsertContactFromAddress(env: CloudflareEnv, input: ContactInput) {
 	const email = normalizeEmailAddress(input.address);
@@ -27,6 +27,9 @@ export async function upsertContactFromAddress(env: CloudflareEnv, input: Contac
 		const nextSource = existing.source === "manual" || existing.source === "import" || (existing.source === "outbound" && input.source === "inbound")
 			? existing.source
 			: input.source;
+		const avatarKey = !existing.avatarKey && input.lookupAvatar !== false
+			? await importSenderAvatar(env, input.userId, email)
+			: existing.avatarKey;
 
 		await db
 			.update(contacts)
@@ -34,9 +37,10 @@ export async function upsertContactFromAddress(env: CloudflareEnv, input: Contac
 				displayName: nextDisplayName,
 				source: nextSource,
 				lastSeenAt: now,
+				...(avatarKey && !existing.avatarKey ? { avatarKey } : {}),
 			})
 			.where(eq(contacts.id, existing.id));
-		return { ...existing, displayName: nextDisplayName, source: nextSource, lastSeenAt: now };
+		return { ...existing, displayName: nextDisplayName, source: nextSource, avatarKey: avatarKey ?? existing.avatarKey, lastSeenAt: now };
 	}
 
 	const id = getContactId(input.userId, email);
@@ -48,7 +52,7 @@ export async function upsertContactFromAddress(env: CloudflareEnv, input: Contac
 		source: input.source,
 		lastSeenAt: now,
 	}).onConflictDoNothing(); // Two messages from a new sender can be processed at once.
-	const avatarKey = input.lookupAvatar === false ? null : await importGravatarAvatar(env, input.userId, email);
+	const avatarKey = input.lookupAvatar === false ? null : await importSenderAvatar(env, input.userId, email);
 	if (avatarKey) {
 		await db.update(contacts).set({ avatarKey }).where(eq(contacts.id, id));
 	}
@@ -120,7 +124,7 @@ export async function upsertContactsFromAddresses(
 		const batch = newEmails.slice(index, index + 4);
 		const avatars = await Promise.all(batch.map(async (email) => ({
 			email,
-			avatarKey: await importGravatarAvatar(env, userId, email),
+			avatarKey: await importSenderAvatar(env, userId, email),
 		})));
 		await Promise.all(avatars.flatMap(({ email, avatarKey }) => avatarKey
 			? [db.update(contacts).set({ avatarKey }).where(eq(contacts.id, getContactId(userId, email)))]
@@ -208,7 +212,7 @@ export async function blockContact(env: CloudflareEnv, input: BlockContactInput)
 			blocked: true,
 			lastSeenAt: new Date(),
 		}).onConflictDoUpdate({ target: contacts.id, set: { blocked: true } });
-		const avatarKey = await importGravatarAvatar(env, input.userId, email);
+		const avatarKey = await importSenderAvatar(env, input.userId, email);
 		if (avatarKey) {
 			await db.update(contacts).set({ avatarKey }).where(eq(contacts.id, contactId));
 		}

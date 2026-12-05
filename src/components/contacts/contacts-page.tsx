@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, Upload, UsersRound } from "@/components/icons";
+import { Plus, RefreshCw, Search, Upload, UsersRound } from "@/components/icons";
+import { authFetch } from "@/lib/auth/client";
 import { useLanguage } from "@/components/language-provider";
 import { useCompose } from "@/components/compose/compose-context";
 import { useSelectedMailbox } from "@/components/mailbox-provider";
@@ -32,6 +33,7 @@ export function ContactsPage() {
 	const [query, setQuery] = useState("");
 	const [editOpen, setEditOpen] = useState(false);
 	const [importOpen, setImportOpen] = useState(false);
+	const [refreshingLogos, setRefreshingLogos] = useState(false);
 	const [editing, setEditing] = useState<ContactListItem | null>(null);
 	const [deleting, setDeleting] = useState<ContactListItem | null>(null);
 
@@ -55,6 +57,17 @@ export function ContactsPage() {
 		setEditOpen(true);
 	}
 
+	async function handleRefreshLogos() {
+		if (refreshingLogos) return;
+		setRefreshingLogos(true);
+		try {
+			const res = await authFetch("/api/contacts/refresh-avatars", { method: "POST" });
+			if (res.ok) refresh();
+		} finally {
+			setRefreshingLogos(false);
+		}
+	}
+
 	const items = contacts.data ?? [];
 
 	return (
@@ -63,6 +76,10 @@ export function ContactsPage() {
 			<div className="flex items-center justify-between gap-4">
 				<h1 className="text-2xl font-medium md:text-3xl">{t("contacts.title")}</h1>
 				<div className="flex items-center gap-2">
+					<Button type="button" variant="outline" onClick={handleRefreshLogos} disabled={!mailboxId || refreshingLogos}>
+						<RefreshCw className={`h-4 w-4${refreshingLogos ? " animate-spin" : ""}`} />
+						{refreshingLogos ? "Fetching..." : "Fetch logos"}
+					</Button>
 					<Button type="button" variant="outline" onClick={() => setImportOpen(true)} disabled={!mailboxId}>
 						<Upload className="h-4 w-4" />
 						Import
