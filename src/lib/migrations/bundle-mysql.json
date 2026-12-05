@@ -584,6 +584,13 @@
       "statements": [
         "ALTER TABLE `domains` ADD COLUMN `smtp_url` text;"
       ]
+    },
+    {
+      "name": "0037_mailbox_signatures.sql",
+      "statements": [
+        "ALTER TABLE `mailboxes` ADD COLUMN `signatures` text;",
+        "ALTER TABLE `mailboxes` ADD COLUMN `default_signature_id` text;"
+      ]
     }
   ]
 }

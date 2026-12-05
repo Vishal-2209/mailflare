@@ -29,7 +29,7 @@ const TONE_CLASSES = {
 };
 
 /** The contacts files found in the picked files: one row each, with the photo option, Import, Preview and the results. */
-export function TakeoutContactsCard({ sources }: TakeoutContactsCardProps) {
+export function TakeoutContactsCard({ sources, onImported }: TakeoutContactsCardProps) {
 	const { t } = useLanguage();
 	const { selectedMailbox } = useSelectedMailbox();
 	const user = useCurrentUser();
@@ -82,6 +82,10 @@ export function TakeoutContactsCard({ sources }: TakeoutContactsCardProps) {
 					: await previewContactsBytes(bytes, source.kind, { signal: controller.signal, onProgress });
 				collected.push({ id: source.id, label: source.label, mode, photos: photos && source.kind === "vcard", summary });
 				setResults([...collected]);
+				if (mode === "import" && (summary.created > 0 || summary.updated > 0)) {
+					onImported?.();
+					if (typeof window !== "undefined") window.dispatchEvent(new Event("mailflare:contacts-changed"));
+				}
 				if (summary.aborted || summary.rateLimited) break;
 			}
 		} catch (caught) {

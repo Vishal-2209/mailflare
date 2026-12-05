@@ -123,12 +123,14 @@ export const mailboxes = sqliteTable(
 		localPart: text("local_part").notNull(),
 		displayName: text("display_name"),
 		signature: text("signature"),
+		signatures: text("signatures"),
+		defaultSignatureId: text("default_signature_id"),
 		autoReplyEnabled: bool("auto_reply_enabled").notNull().default(false),
 		autoReplySubject: text("auto_reply_subject").notNull().default("Out of office"),
 		autoReplyBody: text("auto_reply_body").notNull().default(""),
 		avatarKey: text("avatar_key"),
 		type: text("type", { enum: ["personal", "shared"] }).notNull().default("personal"),
-		useAllDomains: bool("use_all_domains").notNull().default(true),
+		useAllDomains: bool("use_all_domains").notNull().default(false),
 		disabled: bool("disabled").notNull().default(false),
 		createdAt: timestamp("created_at")
 			.notNull()

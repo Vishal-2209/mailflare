@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, UsersRound } from "@/components/icons";
+import { Plus, Search, Upload, UsersRound } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { useCompose } from "@/components/compose/compose-context";
 import { useSelectedMailbox } from "@/components/mailbox-provider";
@@ -14,6 +14,7 @@ import { mobilePrimaryActionClass } from "@/components/page-header-utils";
 import { formatEmailAddress } from "@/lib/email/address";
 import { ContactDeleteDialog } from "./contact-delete-dialog";
 import { ContactEditDialog } from "./contact-edit-dialog";
+import { ContactImportDialog } from "./contact-import-dialog";
 import { ContactRow } from "./contact-row";
 import { CONTACT_COLUMNS } from "./contacts-page-utils";
 import type { ContactListItem } from "./contacts-page-types";
@@ -30,6 +31,7 @@ export function ContactsPage() {
 	const [input, setInput] = useState("");
 	const [query, setQuery] = useState("");
 	const [editOpen, setEditOpen] = useState(false);
+	const [importOpen, setImportOpen] = useState(false);
 	const [editing, setEditing] = useState<ContactListItem | null>(null);
 	const [deleting, setDeleting] = useState<ContactListItem | null>(null);
 
@@ -60,10 +62,16 @@ export function ContactsPage() {
 		<div className="w-full max-w-3xl space-y-6">
 			<div className="flex items-center justify-between gap-4">
 				<h1 className="text-2xl font-medium md:text-3xl">{t("contacts.title")}</h1>
-				<Button type="button" className={mobilePrimaryActionClass} onClick={openCreate} disabled={!mailboxId}>
-					<Plus className="h-4 w-4" />
-					{t("contacts.add")}
-				</Button>
+				<div className="flex items-center gap-2">
+					<Button type="button" variant="outline" onClick={() => setImportOpen(true)} disabled={!mailboxId}>
+						<Upload className="h-4 w-4" />
+						Import
+					</Button>
+					<Button type="button" className={mobilePrimaryActionClass} onClick={openCreate} disabled={!mailboxId}>
+						<Plus className="h-4 w-4" />
+						{t("contacts.add")}
+					</Button>
+				</div>
 			</div>
 
 			<div className="relative">
@@ -126,6 +134,11 @@ export function ContactsPage() {
 				open={editOpen}
 				onOpenChange={setEditOpen}
 				onSaved={refresh}
+			/>
+			<ContactImportDialog
+				open={importOpen}
+				onOpenChange={setImportOpen}
+				onImported={refresh}
 			/>
 			<ContactDeleteDialog
 				mailboxId={mailboxId}

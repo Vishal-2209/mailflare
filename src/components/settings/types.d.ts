@@ -1,3 +1,5 @@
+import type { MailboxSignature } from "@/lib/mailboxes/signatures";
+
 export type ProfileFormProps = {
 	/** Undefined while the account is loading. */
 	initialResetEmail?: string;
@@ -55,6 +57,8 @@ export type MailboxSignatureResponse = {
 		hostname: string;
 		displayName: string | null;
 		signature: string | null;
+		signatures?: MailboxSignature[];
+		defaultSignatureId?: string | null;
 		hasAvatar?: boolean;
 		isPrimary?: boolean;
 	};

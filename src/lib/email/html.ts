@@ -230,7 +230,7 @@ export function prepareEmailHtml(source: string, options: Options = {}) {
 	const markIndirect = () => { hasRemote = true; };
 	const base = template.content.querySelector("base[href]")?.getAttribute("href");
 	const resource = (value: string): string | null => {
-		if (/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(value)) return value;
+		if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(value)) return value;
 		if (!options.forOutgoing && /^\/api\/messages\/[^/]+\/attachments\/[^/?]+\?preview=1$/.test(value)) return value;
 		if (value.startsWith("#")) return value;
 		try {
@@ -238,6 +238,16 @@ export function prepareEmailHtml(source: string, options: Options = {}) {
 			if (!["http:", "https:"].includes(url.protocol) || url.hostname === "invalid.invalid") return null;
 			hasRemote = true;
 			return options.allowRemote || (options.forOutgoing && !options.editor) ? url.href : null;
+		} catch { return null; }
+	};
+	const signatureResource = (value: string): string | null => {
+		if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(value)) return value;
+		if (value.startsWith("#")) return value;
+		try {
+			const url = new URL(value, base || "https://invalid.invalid/");
+			if (!["http:", "https:"].includes(url.protocol) || url.hostname === "invalid.invalid") return null;
+			hasRemote = true;
+			return url.href;
 		} catch { return null; }
 	};
 	const root = template.content.querySelector<HTMLDivElement>(rootTag)!;
@@ -279,19 +289,21 @@ export function prepareEmailHtml(source: string, options: Options = {}) {
 			if (stored !== null) element.setAttribute(attr, attr === "style" ? restoreEditorStyle(element.getAttribute("style") ?? "", stored) : stored);
 			element.removeAttribute(`data-mailflare-${attr}`);
 		}
+		const inEditorSignature = options.editor && Boolean(element.closest("[data-mailflare-signature]"));
+		const activeResource = inEditorSignature ? signatureResource : resource;
 		if (element.hasAttribute("style")) {
 			const original = element.getAttribute("style")!;
-			const safe = transformCss(original, true, resource, options.reader ? doc : undefined, false, allowIndirect, markIndirect);
-			if (options.editor && original !== safe) element.setAttribute("data-mailflare-style", encodeURIComponent(transformCss(original, true, value => {
-				try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : resource(value); }
-				catch { return resource(value); }
+			const safe = transformCss(original, true, activeResource, options.reader ? doc : undefined, false, allowIndirect || inEditorSignature, markIndirect);
+			if (options.editor && !inEditorSignature && original !== safe) element.setAttribute("data-mailflare-style", encodeURIComponent(transformCss(original, true, value => {
+				try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : activeResource(value); }
+				catch { return activeResource(value); }
 			}, undefined, false, true)));
 			element.setAttribute("style", safe);
 		}
 		for (const attr of RESOURCE_ATTRIBUTES) {
 			if (!element.hasAttribute(attr)) continue;
 			const original = element.getAttribute(attr)!;
-			const value = resource(original);
+			const value = activeResource(original);
 			if (value) element.setAttribute(attr, value);
 			else {
 				if (options.editor) element.setAttribute(`data-mailflare-${attr}`, original);
@@ -300,8 +312,8 @@ export function prepareEmailHtml(source: string, options: Options = {}) {
 		}
 		if (element.hasAttribute("srcset")) {
 			const original = element.getAttribute("srcset")!;
-			const value = mapSrcset(original, resource);
-			if (options.editor) element.setAttribute("data-mailflare-srcset", original);
+			const value = mapSrcset(original, activeResource);
+			if (options.editor && !inEditorSignature) element.setAttribute("data-mailflare-srcset", original);
 			if (value) element.setAttribute("srcset", value); else element.removeAttribute("srcset");
 		}
 		if (element.tagName === "A" || element.tagName === "AREA") {

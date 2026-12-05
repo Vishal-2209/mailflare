@@ -17,13 +17,15 @@ const BASE_STYLE = `
 :host(.mf-dense) p { margin-top:0; }
 `;
 
-export function EmailHtmlRenderer({ html, className, dense = false, preserveLeadingQuote = false, autoAllowRemote = false, onAllowRemote }: {
+export function EmailHtmlRenderer({ html, className, dense = false, preserveLeadingQuote = false, autoAllowRemote = false, proxyRemote = true, onAllowRemote }: {
 	html: string; className?: string;
 	/** Tighter block spacing for short internal text such as notes. */
 	dense?: boolean;
 	preserveLeadingQuote?: boolean;
 	/** Load remote content without a click; the reader can still block it. */
 	autoAllowRemote?: boolean;
+	/** Rewrite remote image URLs through the privacy proxy. Disable for self-authored previews. */
+	proxyRemote?: boolean;
 	/** Called when the reader chooses to load remote content. */
 	onAllowRemote?: () => void;
 }) {
@@ -50,7 +52,7 @@ export function EmailHtmlRenderer({ html, className, dense = false, preserveLead
 		const prepared = prepareReaderEmailHtml(html, {
 			reader: true,
 			allowRemote,
-			proxyRemote: document.documentElement.dataset.remoteImageProxy !== "disabled",
+			proxyRemote: proxyRemote && document.documentElement.dataset.remoteImageProxy !== "disabled",
 		});
 		setHasRemote(prepared.hasRemote);
 		const base = document.createElement("style");
@@ -76,7 +78,7 @@ export function EmailHtmlRenderer({ html, className, dense = false, preserveLead
 		};
 		root.addEventListener("click", navigate);
 		return () => root.removeEventListener("click", navigate);
-	}, [html, allowRemote, preserveLeadingQuote, quoteToggleLabel]);
+	}, [html, allowRemote, proxyRemote, preserveLeadingQuote, quoteToggleLabel]);
 	return <div className={`min-w-0 max-w-full ${className ?? ""}`}>
 		{hasRemote && !allowRemote && <div className="mb-2 flex justify-end">
 			<button type="button" aria-pressed={allowRemote} className="rounded px-2 py-1 text-xs text-blue-600 hover:bg-blue-50"

@@ -21,4 +21,5 @@ export type ContactRunResult = {
 
 export type TakeoutContactsCardProps = {
 	sources: ContactSource[];
+	onImported?: () => void;
 };

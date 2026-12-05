@@ -349,7 +349,7 @@ export const createUserAccountSchema = z.object({
 	password: z.string().min(8).max(128),
 	role: z.enum(["admin", "user"]).default("user"),
 	// Existing API/MCP clients retain the previous behavior when this is omitted.
-	useAllDomains: z.boolean().default(true),
+	useAllDomains: z.boolean().default(false),
 	aliases: z.array(createMailboxAliasSchema).default([]),
 });
 
@@ -379,9 +379,17 @@ export const accountMailboxSchema = z.object({
 	displayName: z.string().trim().max(100).optional(),
 });
 
+export const mailboxSignatureItemSchema = z.object({
+	id: z.string().trim().min(1).max(64),
+	name: z.string().trim().min(1).max(80),
+	content: z.string().max(25_000),
+});
+
 export const updateMailboxSchema = z.object({
 	displayName: z.string().max(100).nullable().optional(),
-	signature: z.string().max(10_000).nullable().optional(),
+	signature: z.string().max(25_000).nullable().optional(),
+	signatures: z.array(mailboxSignatureItemSchema).max(20).optional(),
+	defaultSignatureId: z.string().trim().min(1).max(64).nullable().optional(),
 	autoReplyEnabled: z.boolean().optional(),
 	autoReplySubject: z.string().trim().max(200).optional(),
 	autoReplyBody: z.string().max(10_000).optional(),

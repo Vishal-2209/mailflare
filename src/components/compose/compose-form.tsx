@@ -14,6 +14,7 @@ import { useSelectedMailbox } from "@/components/mailbox-provider";
 import { useMailboxSenderOptions } from "@/components/use-mailbox-sender-options";
 import { authFetch, AUTH_SESSION_CHANGED_EVENT } from "@/lib/auth/client";
 import { formatEmailAddress, getEmailAddress } from "@/lib/email/address";
+import { resolveMailboxSignatures } from "@/lib/mailboxes/signatures";
 import { clearMessageDetailCache } from "@/lib/messages/detail-cache";
 import { useCompose } from "@/components/compose/compose-context";
 import { cn } from "@/lib/utils";
@@ -97,6 +98,8 @@ export function ComposeForm({
 	const [loadedDraftMailboxId, setLoadedDraftMailboxId] = useState<string | null>(null);
 	const [loadedDraftFrom, setLoadedDraftFrom] = useState<string | null>(null);
 	const [selectedFrom, setSelectedFrom] = useState("");
+	const mailboxSignatures = useMemo(() => resolveMailboxSignatures(selectedMailbox ?? {}), [selectedMailbox]);
+	const [selectedSignatureId, setSelectedSignatureId] = useState<string>("");
 	const formRef = useRef<HTMLFormElement>(null);
 	useSheetViewport(formRef, mode === "popup");
 	const isPhone = useIsMobile();
@@ -253,10 +256,19 @@ export function ComposeForm({
 
 	useEffect(() => {
 		if (loadingDraft) return;
-		const nextSignature = selectedMailbox?.signature ?? "";
+		const nextSignature = mailboxSignatures.signature ?? "";
+		setSelectedSignatureId(mailboxSignatures.defaultSignatureId ?? "");
 		setHtml((current) => applyMailboxSignatureHtml(current, previousSignature.current, nextSignature));
 		previousSignature.current = nextSignature;
-	}, [loadingDraft, selectedMailbox?.id, selectedMailbox?.signature]);
+	}, [loadingDraft, selectedMailbox?.id, mailboxSignatures.signature, mailboxSignatures.defaultSignatureId]);
+
+	function selectSignature(nextId: string) {
+		setSelectedSignatureId(nextId);
+		const chosen = nextId ? mailboxSignatures.signatures.find((item) => item.id === nextId) : null;
+		const nextSignature = chosen?.content ?? "";
+		setHtml((current) => applyMailboxSignatureHtml(current, previousSignature.current, nextSignature));
+		previousSignature.current = nextSignature;
+	}
 
 	useEffect(() => () => {
 		void pendingSave.current?.();
@@ -277,7 +289,7 @@ export function ComposeForm({
 		pendingSave.current = null;
 		const bodyContent = htmlToPlainText(html).trim();
 		// Compare text with text: an HTML signature is stored as markup.
-		const signatureContent = htmlToPlainText(applyMailboxSignatureHtml("", "", selectedMailbox?.signature)).trim();
+		const signatureContent = htmlToPlainText(applyMailboxSignatureHtml("", "", previousSignature.current)).trim();
 		const signatureOnly = bodyContent === signatureContent;
 		const hasContent =
 			to.length > 0 || cc.length > 0 || bcc.length > 0 || subject.trim() || quotedHtml || attachments.length > 0 || (bodyContent && !signatureOnly);
@@ -344,7 +356,7 @@ export function ComposeForm({
 		return () => {
 			if (saveTimer.current) clearTimeout(saveTimer.current);
 		};
-	}, [attachments, bcc, cc, fromAddr, html, loadingDraft, quotedHtml, selectedMailbox?.id, selectedMailbox?.signature, subject, threading, to]);
+	}, [attachments, bcc, cc, fromAddr, html, loadingDraft, quotedHtml, selectedMailbox?.id, selectedSignatureId, subject, threading, to]);
 
 	useEffect(() => {
 		if (!draftIdToLoad || loadingDraft) return;
@@ -461,7 +473,10 @@ export function ComposeForm({
 		setThreading(null);
 		setStoredAttachments([]);
 		setSubject("");
-		setHtml(applyMailboxSignatureHtml("", "", selectedMailbox?.signature));
+		const activeSignature = mailboxSignatures.signature ?? "";
+		setSelectedSignatureId(mailboxSignatures.defaultSignatureId ?? "");
+		setHtml(applyMailboxSignatureHtml("", "", activeSignature));
+		previousSignature.current = activeSignature;
 		setQuotedHtml(null);
 		setAttachments([]);
 		setScheduledAt(null);
@@ -657,7 +672,10 @@ export function ComposeForm({
 		setThreading(null);
 		setStoredAttachments([]);
 		setSubject("");
-		setHtml(applyMailboxSignatureHtml("", "", selectedMailbox?.signature));
+		const activeSignature = mailboxSignatures.signature ?? "";
+		setSelectedSignatureId(mailboxSignatures.defaultSignatureId ?? "");
+		setHtml(applyMailboxSignatureHtml("", "", activeSignature));
+		previousSignature.current = activeSignature;
 		setQuotedHtml(null);
 		setAttachments([]);
 		setScheduledAt(null);
@@ -859,7 +877,7 @@ export function ComposeForm({
 					)}
 				</div>
 				<div className={cn("flex min-h-0 flex-1 flex-col", minimized && "hidden")}>
-				<div className="border-b border-neutral-100 px-4 py-1 flex flex-row items-center">
+				<div className="border-b border-neutral-100 px-4 py-1 flex flex-row items-center gap-2">
 					<Label htmlFor={`${mode}-from`} className="text-sm text-neutral-500">{t("compose.from")}</Label>
 					<Select
 						id={`${mode}-from`}
@@ -876,6 +894,23 @@ export function ComposeForm({
 							<option key={`${mailbox.id}|${address}`} value={`${mailbox.id}|${address}`}>{address}</option>
 						))}
 					</Select>
+					{mailboxSignatures.signatures.length > 0 && (
+						<div className="flex items-center gap-1.5">
+							<Label htmlFor={`${mode}-signature`} className="text-xs text-neutral-400">Signature</Label>
+							<Select
+								id={`${mode}-signature`}
+								value={selectedSignatureId}
+								onChange={(event) => selectSignature(event.target.value)}
+								disabled={loadingDraft}
+								className="h-7 max-w-[10rem] px-2 py-0.5 text-xs shadow-none focus-visible:ring-0"
+							>
+								<option value="">None</option>
+								{mailboxSignatures.signatures.map((item) => (
+									<option key={item.id} value={item.id}>{item.name}</option>
+								))}
+							</Select>
+						</div>
+					)}
 				</div>
 				<RecipientInput
 					id={`${mode}-to`}

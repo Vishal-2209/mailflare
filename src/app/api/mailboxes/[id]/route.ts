@@ -11,7 +11,7 @@ import { isPrimaryMailbox, tracksAccountIdentity } from "@/lib/profile/identity-
 import { syncPersonalIdentity } from "@/lib/profile/sync";
 import { updateMailboxSchema } from "@/lib/validators";
 import type { MailboxRouteParams } from "./types";
-import { getMailboxUpdateValues, selectMailboxById } from "./utils";
+import { formatMailboxSignatureFields, getMailboxUpdateValues, selectMailboxById } from "./utils";
 import { canManageUserAccount } from "@/lib/auth/admin";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 
@@ -34,7 +34,7 @@ export async function GET(request: Request, { params }: MailboxRouteParams) {
 
 	return NextResponse.json({
 		mailbox: {
-			...mailboxDetails,
+			...formatMailboxSignatureFields(mailboxDetails),
 			displayName: identity ? ownerName : mailbox.displayName,
 			hasAvatar: identity ? !!ownerAvatarKey : !!avatarKey,
 			permission: access.permission,
@@ -64,7 +64,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 		return NextResponse.json({ error: "Mailbox not found" }, { status: 404 });
 	}
 
-	const updateValues = getMailboxUpdateValues(parsed.data);
+	const updateValues = getMailboxUpdateValues(parsed.data, existing);
 	// Only the primary mailbox carries the account name; renaming any other
 	// mailbox writes to that mailbox alone.
 	if (tracksAccountIdentity(existing, existing.ownerEmail) && "displayName" in parsed.data) {
@@ -108,7 +108,7 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 
 	return NextResponse.json({
 		mailbox: {
-			...mailboxDetails,
+			...formatMailboxSignatureFields(mailboxDetails),
 			displayName: identity ? ownerName : mailbox!.displayName,
 			hasAvatar: identity ? !!ownerAvatarKey : !!avatarKey,
 			permission: access.permission,

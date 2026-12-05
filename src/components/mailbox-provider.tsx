@@ -23,6 +23,7 @@ import { PROFILE_NAME_CHANGED_EVENT } from "@/lib/profile/name-client";
 import { PROFILE_AVATAR_CHANGED_EVENT } from "@/lib/profile/avatar-client";
 import type { AuthSessionChangedDetail } from "@/lib/auth/client-types";
 import type { ProfileNameChangedDetail } from "@/lib/profile/types";
+import type { MailboxSignature } from "@/lib/mailboxes/signatures";
 
 export type MailboxOption = {
 	id: string;
@@ -33,6 +34,8 @@ export type MailboxOption = {
 	hostname: string;
 	displayName: string | null;
 	signature?: string | null;
+	signatures?: MailboxSignature[];
+	defaultSignatureId?: string | null;
 	autoReplyEnabled?: boolean;
 	autoReplySubject?: string;
 	autoReplyBody?: string;

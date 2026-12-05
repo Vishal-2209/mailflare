@@ -54,18 +54,27 @@ export async function loadAccountSettings(): Promise<Required<AccountSettingsRes
 	return data.user;
 }
 
-export async function updateMailboxSignature(mailboxId: string, signature: string): Promise<string> {
+import type { MailboxSignature } from "@/lib/mailboxes/signatures";
+
+export async function updateMailboxSignature(
+	mailboxId: string,
+	payload: { signatures: MailboxSignature[]; defaultSignatureId: string | null },
+): Promise<{ signature: string | null; signatures: MailboxSignature[]; defaultSignatureId: string | null }> {
 	const res = await authFetch(`/api/mailboxes/${mailboxId}`, {
 		method: "PATCH",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ signature }),
+		body: JSON.stringify(payload),
 	});
 	const data = (await res.json()) as MailboxSignatureResponse;
 	if (!res.ok || !data.mailbox) {
 		throw new Error(typeof data.error === "string" ? data.error : "Failed to update signature");
 	}
 	clearMailboxesCache();
-	return data.mailbox.signature ?? "";
+	return {
+		signature: data.mailbox.signature ?? null,
+		signatures: data.mailbox.signatures ?? [],
+		defaultSignatureId: data.mailbox.defaultSignatureId ?? null,
+	};
 }
 
 export async function updateMailboxAutoReply(

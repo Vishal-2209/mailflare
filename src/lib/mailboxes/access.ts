@@ -4,6 +4,7 @@ import { domains, mailboxAccess, mailboxes, users } from "@/db/schema";
 import { getAccountStatus } from "@/lib/accounts/deletion-utils";
 import type { SessionUser } from "@/lib/auth/types";
 import { isTeamMailboxSharingEnabled } from "./access-utils";
+import { resolveMailboxSignatures } from "@/lib/mailboxes/signatures";
 import type { MailboxAccessLevel, MailboxPermission } from "./types";
 
 const permissionRank: Record<MailboxPermission, number> = {
@@ -68,6 +69,8 @@ export async function listAccessibleMailboxes(db: AppDatabase, user: Pick<Sessio
 		localPart: mailboxes.localPart,
 		displayName: mailboxes.displayName,
 		signature: mailboxes.signature,
+		signatures: mailboxes.signatures,
+		defaultSignatureId: mailboxes.defaultSignatureId,
 		autoReplyEnabled: mailboxes.autoReplyEnabled,
 		autoReplySubject: mailboxes.autoReplySubject,
 		autoReplyBody: mailboxes.autoReplyBody,
@@ -88,8 +91,12 @@ export async function listAccessibleMailboxes(db: AppDatabase, user: Pick<Sessio
 	const owned = ownedRows
 		.map((row) => {
 			const { avatarKey, ownerLastSignInAt, ownerDisabled, ownerDeletedAt, ...mailbox } = row;
+			const resolvedSignatures = resolveMailboxSignatures(mailbox);
 			return {
 				...mailbox,
+				signature: resolvedSignatures.signature,
+				signatures: resolvedSignatures.signatures,
+				defaultSignatureId: resolvedSignatures.defaultSignatureId,
 				hasAvatar: !!avatarKey,
 				status: row.type === "shared" ? "active" as const : getAccountStatus({ disabled: !!ownerDisabled, deletedAt: ownerDeletedAt }),
 				lastSignInAt: row.type === "shared" ? null : ownerLastSignInAt ?? null,
@@ -107,6 +114,8 @@ export async function listAccessibleMailboxes(db: AppDatabase, user: Pick<Sessio
 		localPart: mailboxes.localPart,
 		displayName: mailboxes.displayName,
 		signature: mailboxes.signature,
+		signatures: mailboxes.signatures,
+		defaultSignatureId: mailboxes.defaultSignatureId,
 		autoReplyEnabled: mailboxes.autoReplyEnabled,
 		autoReplySubject: mailboxes.autoReplySubject,
 		autoReplyBody: mailboxes.autoReplyBody,
@@ -130,8 +139,12 @@ export async function listAccessibleMailboxes(db: AppDatabase, user: Pick<Sessio
 		);
 	const shared = sharedRows.map((row) => {
 		const { avatarKey, ...mailbox } = row;
+		const resolvedSignatures = resolveMailboxSignatures(mailbox);
 		return {
 			...mailbox,
+			signature: resolvedSignatures.signature,
+			signatures: resolvedSignatures.signatures,
+			defaultSignatureId: resolvedSignatures.defaultSignatureId,
 			hasAvatar: !!avatarKey,
 			status: "active" as const,
 			lastSignInAt: null,
