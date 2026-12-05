@@ -7,55 +7,9 @@ import { getAwsConfigStatus } from "@/lib/aws/config";
 import { getResendKeyStatus } from "@/lib/email/outbound-provider";
 import { isMissingColumnError } from "@/lib/database-errors";
 import { readPlatformMailSettings, savePlatformMailSettings } from "@/lib/platform-settings";
+import { buildSmtpUrl, maskSmtpUrl, smtpInputSchema, verifySmtpUrl } from "@/lib/smtp-utils";
 
 const noStore = { "Cache-Control": "no-store" };
-
-function maskSmtpUrl(raw: string | null | undefined): string | null {
-	if (!raw?.trim()) return null;
-	try {
-		const url = new URL(raw.trim());
-		const user = url.username ? `${decodeURIComponent(url.username)}@` : "";
-		const port = url.port ? `:${url.port}` : "";
-		return `${url.protocol}//${user}${url.hostname}${port}`;
-	} catch {
-		return "Configured";
-	}
-}
-
-function buildSmtpUrl(input: {
-	mode: "gmail" | "custom" | "url";
-	gmailAddress?: string;
-	gmailAppPassword?: string;
-	host?: string;
-	port?: number;
-	secure?: boolean;
-	username?: string;
-	password?: string;
-	smtpUrl?: string;
-}): string {
-	if (input.mode === "gmail") {
-		const email = input.gmailAddress?.trim() ?? "";
-		const pass = (input.gmailAppPassword ?? "").replace(/\s+/g, "");
-		if (!email || !pass) throw new Error("Enter your Gmail address and App Password");
-		return `smtps://${encodeURIComponent(email)}:${encodeURIComponent(pass)}@smtp.gmail.com:465`;
-	}
-	if (input.mode === "url") {
-		const raw = input.smtpUrl?.trim() ?? "";
-		const parsed = new URL(raw);
-		if (parsed.protocol !== "smtp:" && parsed.protocol !== "smtps:") {
-			throw new Error("SMTP URL must start with smtp:// or smtps://");
-		}
-		return raw;
-	}
-	const host = input.host?.trim() ?? "";
-	const port = input.port ?? (input.secure === false ? 587 : 465);
-	if (!host) throw new Error("Enter the SMTP hostname");
-	const scheme = input.secure === false ? "smtp:" : "smtps:";
-	const auth = input.username?.trim()
-		? `${encodeURIComponent(input.username.trim())}:${encodeURIComponent(input.password ?? "")}@`
-		: "";
-	return `${scheme}//${auth}${host}:${port}`;
-}
 
 async function authorize(request: Request, mutation: boolean) {
 	const env = await getEnvAsync();
@@ -105,19 +59,7 @@ async function buildStatus(env: CloudflareEnv) {
 }
 
 const putSchema = z.object({
-	smtp: z
-		.object({
-			mode: z.enum(["gmail", "custom", "url"]),
-			gmailAddress: z.string().optional(),
-			gmailAppPassword: z.string().optional(),
-			host: z.string().optional(),
-			port: z.number().int().min(1).max(65535).optional(),
-			secure: z.boolean().optional(),
-			username: z.string().optional(),
-			password: z.string().optional(),
-			smtpUrl: z.string().optional(),
-		})
-		.optional(),
+	smtp: smtpInputSchema.optional(),
 	clearSmtp: z.boolean().optional(),
 	cfAccountId: z.string().trim().optional(),
 	cfToken: z.string().trim().optional(),
@@ -188,15 +130,8 @@ export async function POST(request: Request) {
 		const saved = await readPlatformMailSettings(access.env);
 		const url = saved.smtpUrl || (typeof process !== "undefined" ? process.env.SMTP_URL?.trim() : undefined);
 		if (!url) return Response.json({ error: "No SMTP configuration is saved yet" }, { status: 400 });
-		const mailerFactory = (access.env.EMAIL as unknown as {
-			withConfig?: (c: { kind: "smtp"; url: string }) => { verify?: () => Promise<void> };
-		} | undefined)?.withConfig;
-		if (!mailerFactory) {
-			return Response.json({ error: "SMTP verification is only available on Node/Vercel runtimes" }, { status: 400 });
-		}
 		try {
-			const mailer = mailerFactory({ kind: "smtp", url });
-			await mailer.verify?.();
+			await verifySmtpUrl(access.env, url);
 			return Response.json({ ok: true, message: "SMTP connection verified" }, { headers: noStore });
 		} catch (error) {
 			return Response.json({ error: error instanceof Error ? error.message : "SMTP connection failed" }, { status: 400 });

@@ -20,6 +20,8 @@ export type Domain = {
 	isPrimary?: boolean;
 	/** Added with DNS skipped: the Cloudflare zone is attached on first setup. */
 	dnsSkipped?: boolean;
+	/** Masked SMTP summary when a per-domain SMTP URL is configured. */
+	smtpSummary?: string | null;
 	/** Set while the domain waits to be removed. */
 	pendingDeletion?: import("@/lib/domains/deletion-types").PendingDomainDeletion | null;
 };

@@ -47,7 +47,7 @@ export async function addDomainForUser(
 	env: CloudflareEnv,
 	userId: string,
 	hostname: string,
-	options?: { enableRouting?: boolean; enableSending?: boolean; replaceMxRecords?: boolean; skipDns?: boolean; receivingProvider?: "none" | "cloudflare" | "resend" | "ses"; sendingProvider?: "none" | "cloudflare" | "resend" | "ses" },
+	options?: { enableRouting?: boolean; enableSending?: boolean; replaceMxRecords?: boolean; skipDns?: boolean; receivingProvider?: "none" | "cloudflare" | "resend" | "ses"; sendingProvider?: "none" | "cloudflare" | "resend" | "ses"; smtpUrl?: string | null },
 ): Promise<{
 	domain: typeof domains.$inferSelect;
 	dns: DomainDnsView;
@@ -110,6 +110,7 @@ export async function addDomainForUser(
 			sendingEnabled: skipDns ? false : provisioned.sendingEnabled,
 			routingEnabled: skipDns ? false : provisioned.routingEnabled,
 			dnsSkipped: options?.skipDns === true,
+			...(options?.smtpUrl !== undefined ? { smtpUrl: options.smtpUrl } : {}),
 		};
 
 		if (existing) {

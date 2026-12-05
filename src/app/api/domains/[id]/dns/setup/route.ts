@@ -13,6 +13,7 @@ import { setupDomainDnsRecord } from "@/lib/domains/dns-setup";
 import { MxConflictError } from "@/lib/domains/receiving-dns";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
+import { sanitizeDomainForClient } from "@/lib/smtp-utils";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -45,7 +46,7 @@ export async function POST(request: Request, { params }: Params) {
 			.where(eq(domains.id, domain.id))
 			.limit(1);
 		return NextResponse.json({
-			domain: { ...(updated ?? domain), sendingEnabled: dns.sendingEnabled },
+			domain: sanitizeDomainForClient({ ...(updated ?? domain), sendingEnabled: dns.sendingEnabled }),
 			dns,
 		});
 	} catch (err) {

@@ -130,7 +130,39 @@ export default function DomainDnsDetails({
 
 	return (
 		<SetupSnapshotContext.Provider value={dns.setup}>
-		<div className="px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+		<div className="space-y-4 px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+			<div className="grid gap-2 rounded-2xl border border-neutral-200 bg-neutral-50 p-3 text-xs md:grid-cols-3">
+				<div>
+					<p className="font-semibold text-neutral-900">1. Receiving</p>
+					<p className="mt-0.5 text-neutral-600">
+						{domain.receivingProvider === "none"
+							? "Disabled — select Cloudflare Relay below to receive."
+							: routingOk
+								? "Active — MX & routing ready."
+								: "Point MX to Cloudflare Email Routing and route addresses to mailflare-email-relay."}
+					</p>
+				</div>
+				<div>
+					<p className="font-semibold text-neutral-900">2. Sending</p>
+					<p className="mt-0.5 text-neutral-600">
+						{domain.sendingProvider === "none"
+							? "Not set — choose Gmail/SMTP below."
+							: domain.smtpSummary
+								? `Gmail / SMTP active (${domain.smtpSummary})`
+								: platform.mailer === "smtp"
+									? "Using global SMTP configuration."
+									: `Using ${domain.sendingProvider}`}
+					</p>
+				</div>
+				<div>
+					<p className="font-semibold text-neutral-900">3. Spam Protection</p>
+					<p className="mt-0.5 text-neutral-600">
+						{audit?.spf.status === "ok" && audit?.dmarc.status === "ok"
+							? "SPF & DMARC published."
+							: "Publish SPF (include:_spf.google.com if using Gmail SMTP) and DMARC TXT records."}
+					</p>
+				</div>
+			</div>
 			{audit && (
 				<section>
 					<div className="flex items-center justify-between gap-4">

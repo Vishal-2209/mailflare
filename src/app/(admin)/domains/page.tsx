@@ -42,6 +42,9 @@ export default function DomainsPage() {
   const [domainCheck, setDomainCheck] = useState<DomainPreflight | null>(null);
   const [domainChecking, setDomainChecking] = useState(false);
   const [skipDns, setSkipDns] = useState(false);
+  const [simpleMode, setSimpleMode] = useState(true);
+  const [newGmailAddress, setNewGmailAddress] = useState("");
+  const [newGmailAppPassword, setNewGmailAppPassword] = useState("");
   const [sendingProvider, setSendingProvider] = useState<SendingProvider>("cloudflare");
   const [receivingProvider, setReceivingProvider] = useState<ReceivingProvider>("cloudflare");
   const [domainCheckError, setDomainCheckError] = useState<string | null>(null);
@@ -75,8 +78,10 @@ export default function DomainsPage() {
   const create = useMutation({
     mutationFn: async () => {
       const normalized = hostname.toLowerCase().trim();
+      const effectiveSkipDns = simpleMode ? !managesDns : skipDns;
+      const hasInlineGmail = simpleMode && newGmailAddress.trim() && newGmailAppPassword.trim();
       let checkedDomain = domainCheck;
-      if (skipDns) {
+      if (effectiveSkipDns) {
         checkedDomain = { hostname: normalized, zone: { id: "manual", name: normalized } };
       } else if (checkedDomain?.hostname !== normalized) {
         const result = await checkDomain(normalized);
@@ -91,15 +96,21 @@ export default function DomainsPage() {
       return createDomain({
         hostname: checkedDomain.hostname,
         enableRouting: true,
-        skipDns,
-        sendingProvider: sendingChoice,
-        receivingProvider: receivingChoice,
+        skipDns: effectiveSkipDns,
+        sendingProvider: simpleMode ? "cloudflare" : sendingChoice,
+        receivingProvider: simpleMode ? (canReceiveByDefault(platform) ? "cloudflare" : "none") : receivingChoice,
+        ...(hasInlineGmail
+          ? { smtp: { mode: "gmail", gmailAddress: newGmailAddress.trim(), gmailAppPassword: newGmailAppPassword } }
+          : {}),
       });
     },
     onSuccess: () => {
       setHostname("");
       setDomainCheck(null);
       setSkipDns(false);
+      setSimpleMode(true);
+      setNewGmailAddress("");
+      setNewGmailAppPassword("");
       setSendingProvider("cloudflare");
       setReceivingProvider("cloudflare");
       setDomainCheckError(null);
@@ -420,10 +431,36 @@ export default function DomainsPage() {
                       setDomainCheck(null);
                     }
                   }}
-                  onBlur={() => void inspectDomain()}
+                  onBlur={() => { if (!simpleMode || managesDns) void inspectDomain(); }}
                   placeholder="example.com"
                 />
               </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant={simpleMode ? "default" : "outline"} onClick={() => setSimpleMode(true)}>
+                  Simple Setup (Gmail SMTP + Cloudflare)
+                </Button>
+                <Button type="button" size="sm" variant={!simpleMode ? "default" : "outline"} onClick={() => setSimpleMode(false)}>
+                  Advanced Providers
+                </Button>
+              </div>
+              {simpleMode ? (
+                <div className="space-y-3 rounded-xl bg-neutral-50 p-4">
+                  <p className="text-xs leading-5 text-neutral-600">
+                    Adds the domain, enables sending right away, and lets you plug in a Gmail App Password (leave blank to use your default SMTP).
+                  </p>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="new-domain-gmail" className="text-xs">Gmail Address (optional)</Label>
+                      <Input id="new-domain-gmail" type="email" placeholder="you@gmail.com" value={newGmailAddress} onChange={(e) => setNewGmailAddress(e.target.value)} className="bg-white" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="new-domain-pass" className="text-xs">Google App Password (optional)</Label>
+                      <Input id="new-domain-pass" type="password" placeholder="xxxx xxxx xxxx xxxx" value={newGmailAppPassword} onChange={(e) => setNewGmailAppPassword(e.target.value)} className="bg-white" />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
               <div className="flex items-center justify-between gap-4 rounded-xl bg-neutral-50 px-4 py-3">
                 <div>
                   <Label htmlFor="skip-dns">{t("setup.skipDns")}</Label>
@@ -497,6 +534,8 @@ export default function DomainsPage() {
                   <option value="none">{t("domains.notSelected")}</option>
                 </Select>
               </div>
+                </>
+              )}
                 </>
               )}
               {managesDns && domainCheck && !skipDns && (

@@ -71,6 +71,11 @@ export type CreateDomainInput = {
 	skipDns?: boolean;
 	sendingProvider?: "none" | "cloudflare" | "resend" | "ses";
 	receivingProvider?: "none" | "cloudflare" | "resend" | "ses";
+	smtp?: {
+		mode: "gmail" | "custom" | "url";
+		gmailAddress?: string;
+		gmailAppPassword?: string;
+	};
 };
 
 export type DomainCreateResponse = SetupResponse & { domain?: unknown; [key: string]: unknown };

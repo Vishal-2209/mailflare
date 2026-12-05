@@ -10,6 +10,7 @@ import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getDomainDnsView, isDomainDnsReady, markDomainDnsReady } from "@/lib/domains/dns-view";
 import { scheduleDeletionResponse } from "@/lib/domains/deletion-response";
 import type { DomainDeletionBody } from "@/lib/domains/deletion-types";
+import { sanitizeDomainForClient } from "@/lib/smtp-utils";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -19,7 +20,7 @@ export async function GET(request: Request, { params }: Params) {
 	const user = await requireUser(env, request);
 	const domain = await getDomainForUser(env, user.id, id);
 	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
-	return NextResponse.json({ domain });
+	return NextResponse.json({ domain: sanitizeDomainForClient(domain) });
 }
 
 /**
@@ -41,13 +42,13 @@ export async function PATCH(request: Request, { params }: Params) {
 	if (body.verify === true) {
 		// Refresh the records the Domains page shows too; a failure there does not decide the warning.
 		await getDomainDnsView(env, domain).catch((error) => console.warn("Failed to recheck DNS records", error));
-		if ((await isDomainDnsReady(env, domain)) !== true) return NextResponse.json({ domain, verified: false });
+		if ((await isDomainDnsReady(env, domain)) !== true) return NextResponse.json({ domain: sanitizeDomainForClient(domain), verified: false });
 	} else if (!body.dnsSkipped) {
 		await markDomainDnsReady(env, domain);
 	}
 	const update = dnsSkippedUpdate(domain, body.dnsSkipped);
 	await getDb(env).update(domains).set(update).where(eq(domains.id, id));
-	return NextResponse.json({ domain: { ...domain, ...update } });
+	return NextResponse.json({ domain: sanitizeDomainForClient({ ...domain, ...update }) });
 }
 
 export async function DELETE(request: Request, { params }: Params) {

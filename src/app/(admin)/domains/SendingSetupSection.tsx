@@ -4,6 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { confirmDestructive } from "@/components/ui/confirm-dialog";
 import { useLanguage } from "@/components/language-provider";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { TranslationKey } from "@/lib/i18n/types";
 import { requestJson } from "./api";
 import ProviderSection from "./ProviderSection";
@@ -33,7 +36,13 @@ type Props = {
 	cloudflareOk: boolean;
 };
 
-type PresenceResponse = Partial<Present> & { resendStatus?: string | null; sesVerified?: boolean | null };
+type PresenceResponse = Partial<Present> & {
+	resendStatus?: string | null;
+	sesVerified?: boolean | null;
+	smtpConfigured?: boolean;
+	smtpSummary?: string | null;
+	smtpSource?: "domain" | "global" | null;
+};
 
 export default function SendingSetupSection({ domain, platform, onChange, busy, message, cloudflareConfig, cloudflareOk }: Props) {
 	const { t } = useLanguage();
@@ -44,6 +53,12 @@ export default function SendingSetupSection({ domain, platform, onChange, busy, 
 	const [reload, setReload] = useState(0);
 	const [removing, setRemoving] = useState<Option | null>(null);
 	const [error, setError] = useState("");
+	const [smtpSummary, setSmtpSummary] = useState<string | null>(null);
+	const [smtpSource, setSmtpSource] = useState<"domain" | "global" | null>(null);
+	const [gmailAddress, setGmailAddress] = useState("");
+	const [gmailAppPassword, setGmailAppPassword] = useState("");
+	const [smtpBusy, setSmtpBusy] = useState(false);
+	const [smtpStatus, setSmtpStatus] = useState("");
 
 	useEffect(() => {
 		let active = true;
@@ -53,6 +68,8 @@ export default function SendingSetupSection({ domain, platform, onChange, busy, 
 				setPresent({ cloudflare: data.cloudflare ?? null, resend: data.resend ?? null, ses: data.ses ?? null });
 				setResendStatus(data.resendStatus ?? null);
 				setSesStatus(data.sesVerified === null || data.sesVerified === undefined ? null : data.sesVerified ? "verified" : "pending");
+				setSmtpSummary(data.smtpSummary ?? null);
+				setSmtpSource(data.smtpSource ?? null);
 			})
 			.catch(() => { if (active) setPresent({ cloudflare: null, resend: null, ses: null }); });
 		return () => { active = false; };
@@ -73,6 +90,59 @@ export default function SendingSetupSection({ domain, platform, onChange, busy, 
 		} catch (err) {
 			setError(err instanceof Error ? err.message : t("domains.removeConfigFailed"));
 		} finally { setRemoving(null); }
+	}
+
+	async function saveDomainGmail(event: React.FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		setSmtpBusy(true);
+		setSmtpStatus("");
+		try {
+			const data = await requestJson<{ ok: boolean; smtpSummary?: string | null }>(
+				`/api/domains/${domain.id}/sending`,
+				"PATCH",
+				{ smtp: { mode: "gmail", gmailAddress, gmailAppPassword } },
+			);
+			setSmtpSummary(data.smtpSummary ?? null);
+			setSmtpSource("domain");
+			setGmailAppPassword("");
+			setSmtpStatus("Gmail SMTP verified and saved for this domain.");
+			setReload((v) => v + 1);
+		} catch (err) {
+			setSmtpStatus(err instanceof Error ? err.message : "Failed to verify Gmail SMTP");
+		} finally {
+			setSmtpBusy(false);
+		}
+	}
+
+	async function testDomainSmtp() {
+		setSmtpBusy(true);
+		setSmtpStatus("");
+		try {
+			const data = await requestJson<{ ok: boolean; message?: string }>(
+				`/api/domains/${domain.id}/sending`,
+				"PATCH",
+				{ verifyOnly: true },
+			);
+			setSmtpStatus(data.message ?? "SMTP connection verified.");
+		} catch (err) {
+			setSmtpStatus(err instanceof Error ? err.message : "SMTP test failed");
+		} finally {
+			setSmtpBusy(false);
+		}
+	}
+
+	async function clearDomainSmtp() {
+		setSmtpBusy(true);
+		setSmtpStatus("");
+		try {
+			await requestJson(`/api/domains/${domain.id}/sending`, "PATCH", { clearSmtp: true });
+			setSmtpStatus("Cleared domain-specific SMTP; using global default if configured.");
+			setReload((v) => v + 1);
+		} catch (err) {
+			setSmtpStatus(err instanceof Error ? err.message : "Failed to clear domain SMTP");
+		} finally {
+			setSmtpBusy(false);
+		}
 	}
 
 	// true/false when we know whether the option is set up, null when we cannot tell.
@@ -106,7 +176,52 @@ export default function SendingSetupSection({ domain, platform, onChange, busy, 
 				onClick: () => void cleanUp(option.id, t(option.titleKey)),
 			}))}
 		>
-			{selected === "cloudflare" ? cloudflareConfig
+			{selected === "cloudflare" ? (
+				<div className="space-y-4">
+					{cloudflareConfig}
+					{platform.mailer === "smtp" && (
+						<div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div>
+									<p className="text-sm font-medium text-neutral-900">Gmail SMTP for {domain.hostname}</p>
+									<p className="text-xs text-neutral-500">
+										{smtpSummary
+											? `Active: ${smtpSummary} (${smtpSource === "domain" ? "this domain" : "global default"})`
+											: "No SMTP set yet — enter a Gmail address and App Password below."}
+									</p>
+								</div>
+								{smtpSummary && (
+									<div className="flex gap-2">
+										<Button type="button" size="sm" variant="outline" disabled={smtpBusy} onClick={() => void testDomainSmtp()}>
+											Test SMTP
+										</Button>
+										{smtpSource === "domain" && (
+											<Button type="button" size="sm" variant="outline" disabled={smtpBusy} onClick={() => void clearDomainSmtp()}>
+												Use Global
+											</Button>
+										)}
+									</div>
+								)}
+							</div>
+							<form onSubmit={saveDomainGmail} className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
+								<div className="space-y-1">
+									<Label htmlFor={`gmail-addr-${domain.id}`} className="text-xs">Gmail Address</Label>
+									<Input id={`gmail-addr-${domain.id}`} type="email" placeholder="you@gmail.com" value={gmailAddress} onChange={(e) => setGmailAddress(e.target.value)} className="bg-white" required />
+								</div>
+								<div className="space-y-1">
+									<Label htmlFor={`gmail-pass-${domain.id}`} className="text-xs">Google App Password</Label>
+									<Input id={`gmail-pass-${domain.id}`} type="password" placeholder="xxxx xxxx xxxx xxxx" value={gmailAppPassword} onChange={(e) => setGmailAppPassword(e.target.value)} className="bg-white" required />
+								</div>
+								<Button type="submit" size="sm" disabled={smtpBusy}>{smtpBusy ? "Testing..." : "Save & Test"}</Button>
+							</form>
+							{smtpStatus && <p role="status" className="text-xs text-neutral-700">{smtpStatus}</p>}
+							<p className="text-xs text-neutral-500">
+								Tip: Verify your @{domain.hostname} address under Gmail &rarr; &ldquo;Send mail as&rdquo; and include <code>include:_spf.google.com</code> in your {domain.hostname} SPF TXT record.
+							</p>
+						</div>
+					)}
+				</div>
+			)
 				: selected === "resend" ? <ResendDomainSection key={domain.id} domainId={domain.id} hostname={domain.hostname} onStatus={setResendStatus} />
 				: selected === "ses" ? <SesSendingConfig key={domain.id} domainId={domain.id} hostname={domain.hostname} onStatus={setSesStatus} />
 				: null}

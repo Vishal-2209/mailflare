@@ -12,6 +12,7 @@ import { receivingPresence, removeReceiving } from "@/lib/domains/receiving";
 import { clearProviderStates } from "@/lib/domains/provider-state";
 import { assertMxChangeAllowed } from "@/lib/deliverability/mta-sts-guard";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
+import { sanitizeDomainForClient } from "@/lib/smtp-utils";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -36,7 +37,8 @@ export async function PUT(request: Request, { params }: Params) {
 		}
 	}
 	await getDb(env).update(domains).set({ receivingProvider: parsed.data.provider }).where(eq(domains.id, domain.id));
-	return NextResponse.json({ domain: await getDomainForUser(env, user.id, id) }, { headers: { "Cache-Control": "no-store" } });
+	const updated = await getDomainForUser(env, user.id, id);
+	return NextResponse.json({ domain: updated ? sanitizeDomainForClient(updated) : null }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Which providers still have receiving configuration for this domain. */

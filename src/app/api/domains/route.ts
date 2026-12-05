@@ -14,6 +14,7 @@ import { getDomainProvisioningError } from "@/lib/domains/errors";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getDomainPlatform } from "@/lib/domains/platform";
+import { buildSmtpUrl, sanitizeDomainForClient, verifySmtpUrl } from "@/lib/smtp-utils";
 
 export async function GET(request: NextRequest) {
 	const env = await getEnvAsync();
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
 	const pending = await listPendingDeletions(env);
 	// Domains waiting to be removed go to the bottom.
 	const listed = domainViews
-		.map((domain) => ({ ...domain, pendingDeletion: pending.get(domain.id) ?? null }))
+		.map((domain) => sanitizeDomainForClient({ ...domain, pendingDeletion: pending.get(domain.id) ?? null }))
 		.sort((a, b) => Number(!!a.pendingDeletion) - Number(!!b.pendingDeletion));
 
 	return NextResponse.json({ domains: listed, dns: includeDns ? dns : undefined, canSetPrimary: isPrimaryAdmin(user), platform: getDomainPlatform(env) });
@@ -78,15 +79,21 @@ export async function POST(request: Request) {
 	}
 
 	try {
+		let smtpUrl: string | undefined;
+		if (parsed.data.smtp) {
+			smtpUrl = buildSmtpUrl(parsed.data.smtp);
+			await verifySmtpUrl(env, smtpUrl);
+		}
 		const result = await addDomainForUser(env, user.id, parsed.data.hostname, {
 			enableRouting: parsed.data.enableRouting,
 			enableSending: parsed.data.enableSending,
 			replaceMxRecords: parsed.data.replaceMxRecords,
 			skipDns: parsed.data.skipDns,
 			receivingProvider: parsed.data.receivingProvider,
-			sendingProvider: parsed.data.sendingProvider,
+			sendingProvider: smtpUrl ? "cloudflare" : parsed.data.sendingProvider,
+			smtpUrl,
 		});
-		return NextResponse.json(result);
+		return NextResponse.json({ ...result, domain: sanitizeDomainForClient(result.domain) });
 	} catch (err) {
 		const blocked = await mtaStsBlockedResponse(err);
 		if (blocked) return blocked;

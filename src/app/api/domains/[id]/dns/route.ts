@@ -6,6 +6,7 @@ import { clearProviderStates } from "@/lib/domains/provider-state";
 import { getDomainDnsView, isDomainDnsReady } from "@/lib/domains/dns-view";
 import { getDomainSetupSnapshot } from "@/lib/domains/setup-snapshot";
 import { isPrimaryAdmin } from "@/lib/auth/admin";
+import { sanitizeDomainForClient } from "@/lib/smtp-utils";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: Params) {
 		// Optional: without it the setup sections load on their own.
 		const setup = await getDomainSetupSnapshot(env, domain, isPrimaryAdmin(user)).catch(() => undefined);
 		return NextResponse.json({
-			domain: { ...domain, sendingEnabled: dns.sendingEnabled },
+			domain: sanitizeDomainForClient({ ...domain, sendingEnabled: dns.sendingEnabled }),
 			dns: { ...dns, setup },
 		});
 	} catch (err) {

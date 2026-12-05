@@ -20,6 +20,8 @@ import { getResendDomainStatus, removeResendConfig } from "@/lib/domains/resend-
 import { setupDomainDnsRecord } from "@/lib/domains/dns-setup";
 import { MxConflictError } from "@/lib/domains/receiving-dns";
 import { mtaStsBlockedResponse } from "@/lib/deliverability/mta-sts-block-response";
+import { buildSmtpUrl, maskSmtpUrl, sanitizeDomainForClient, smtpInputSchema, verifySmtpUrl } from "@/lib/smtp-utils";
+import { readPlatformMailSettings } from "@/lib/platform-settings";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -69,7 +71,55 @@ export async function PUT(request: Request, { params }: Params) {
 		}
 	}
 	const updated = await getDomainForUser(env, user.id, id);
-	return NextResponse.json({ domain: updated, warning }, { headers: { "Cache-Control": "no-store" } });
+	return NextResponse.json({ domain: updated ? sanitizeDomainForClient(updated) : null, warning }, { headers: { "Cache-Control": "no-store" } });
+}
+
+const patchSmtpSchema = z.object({
+	smtp: smtpInputSchema.optional(),
+	clearSmtp: z.boolean().optional(),
+	verifyOnly: z.boolean().optional(),
+});
+
+/** Saves, verifies, or clears per-domain Gmail/Custom SMTP credentials. */
+export async function PATCH(request: Request, { params }: Params) {
+	const { id } = await params;
+	const env = await getEnvAsync();
+	const user = await requireUser(env, request);
+	if (!canManageDomains(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
+	const domain = await getDomainForUser(env, user.id, id);
+	if (!domain) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+	const parsed = patchSmtpSchema.safeParse(await request.json().catch(() => null));
+	if (!parsed.success) return NextResponse.json({ error: "Invalid SMTP settings" }, { status: 400 });
+
+	if (parsed.data.clearSmtp) {
+		await getDb(env).update(domains).set({ smtpUrl: null }).where(eq(domains.id, domain.id));
+		return NextResponse.json({ ok: true, smtpSummary: null }, { headers: { "Cache-Control": "no-store" } });
+	}
+	if (parsed.data.verifyOnly) {
+		const saved = await readPlatformMailSettings(env);
+		const url = domain.smtpUrl?.trim() || saved.smtpUrl || (typeof process !== "undefined" ? process.env.SMTP_URL?.trim() : undefined);
+		if (!url) return NextResponse.json({ error: "No SMTP configuration is set for this domain" }, { status: 400 });
+		try {
+			await verifySmtpUrl(env, url);
+			return NextResponse.json({ ok: true, message: "SMTP connection verified", smtpSummary: maskSmtpUrl(url) }, { headers: { "Cache-Control": "no-store" } });
+		} catch (error) {
+			return NextResponse.json({ error: error instanceof Error ? error.message : "SMTP verification failed" }, { status: 400 });
+		}
+	}
+	if (!parsed.data.smtp) return NextResponse.json({ error: "Enter SMTP credentials" }, { status: 400 });
+	try {
+		const url = buildSmtpUrl(parsed.data.smtp);
+		await verifySmtpUrl(env, url);
+		await getDb(env)
+			.update(domains)
+			.set({ smtpUrl: url, sendingProvider: "cloudflare", sendingRequested: true, sendingEnabled: true })
+			.where(eq(domains.id, domain.id));
+		return NextResponse.json({ ok: true, smtpSummary: maskSmtpUrl(url) }, { headers: { "Cache-Control": "no-store" } });
+	} catch (error) {
+		return NextResponse.json({ error: error instanceof Error ? error.message : "SMTP verification failed" }, { status: 400 });
+	}
 }
 
 /** Which providers have leftover configuration for this domain (null = could not tell). */
@@ -85,7 +135,19 @@ export async function GET(request: Request, { params }: Params) {
 		readProviderState(env, domain, "ses-identity", () => sesSendingStatus(env, domain.hostname)),
 	]);
 	const resend = resendStatus === null ? null : resendStatus !== "not_registered";
-	return NextResponse.json({ cloudflare: !!cloudflare, resend, resendStatus, ses: ses === null ? null : ses.registered, sesVerified: ses?.verified ?? null }, { headers: { "Cache-Control": "no-store" } });
+	const savedGlobal = await readPlatformMailSettings(env);
+	const globalSmtp = savedGlobal.smtpUrl || (typeof process !== "undefined" ? process.env.SMTP_URL?.trim() : undefined);
+	const effectiveSmtp = domain.smtpUrl?.trim() || globalSmtp || null;
+	return NextResponse.json({
+		cloudflare: !!cloudflare,
+		resend,
+		resendStatus,
+		ses: ses === null ? null : ses.registered,
+		sesVerified: ses?.verified ?? null,
+		smtpConfigured: !!effectiveSmtp,
+		smtpSummary: maskSmtpUrl(effectiveSmtp),
+		smtpSource: domain.smtpUrl?.trim() ? "domain" : globalSmtp ? "global" : null,
+	}, { headers: { "Cache-Control": "no-store" } });
 }
 
 async function sesSendingStatus(env: CloudflareEnv, hostname: string) {

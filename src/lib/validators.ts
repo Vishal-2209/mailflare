@@ -103,6 +103,18 @@ export const addDomainSchema = z.object({
 	sendingProvider: z.enum(["none", "cloudflare", "resend", "ses"]).optional(),
 	/** Which service receives mail for the domain; Cloudflare Email Routing when omitted. */
 	receivingProvider: z.enum(["none", "cloudflare", "resend", "ses"]).optional(),
+	/** Optional per-domain SMTP configuration (Gmail App Password or custom SMTP). */
+	smtp: z.object({
+		mode: z.enum(["gmail", "custom", "url"]),
+		gmailAddress: z.string().optional(),
+		gmailAppPassword: z.string().optional(),
+		host: z.string().optional(),
+		port: z.number().int().min(1).max(65535).optional(),
+		secure: z.boolean().optional(),
+		username: z.string().optional(),
+		password: z.string().optional(),
+		smtpUrl: z.string().optional(),
+	}).optional(),
 });
 
 export const loginSchema = z.object({
