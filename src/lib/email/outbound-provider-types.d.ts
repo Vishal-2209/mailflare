@@ -4,6 +4,7 @@ export type SendingProvider = "none" | "cloudflare" | "resend" | "ses";
 
 export type OutboundProviderConfig =
 	| { provider: "cloudflare" }
+	| { provider: "smtp"; url: string }
 	| { provider: "resend"; apiKey: string }
 	| { provider: "ses"; config: AwsConfig };
 

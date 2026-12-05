@@ -620,6 +620,12 @@
         "ALTER TABLE \"app_settings\" ADD COLUMN \"cf_email_worker_name\" text;",
         "ALTER TABLE \"app_settings\" ADD COLUMN \"inbound_webhook_secret\" text;"
       ]
+    },
+    {
+      "name": "0036_domain_smtp_url.sql",
+      "statements": [
+        "ALTER TABLE \"domains\" ADD COLUMN \"smtp_url\" text;"
+      ]
     }
   ]
 }

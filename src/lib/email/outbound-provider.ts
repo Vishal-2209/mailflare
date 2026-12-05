@@ -39,13 +39,14 @@ export async function getResendClient(env: CloudflareEnv): Promise<ResendClient>
 export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress: string): Promise<OutboundProviderConfig> {
 	const hostname = getEmailAddress(fromAddress).split("@")[1]?.toLowerCase();
 	const [domain] = hostname
-		? await getDb(env).select({ provider: domains.sendingProvider }).from(domains).where(eq(domains.hostname, hostname)).limit(1)
+		? await getDb(env).select({ provider: domains.sendingProvider, smtpUrl: domains.smtpUrl }).from(domains).where(eq(domains.hostname, hostname)).limit(1)
 		: [];
 	if (!domain || domain.provider === "none") {
 		throw new Error(`Sending is not set up for ${hostname ?? "this domain"}. Choose a sending provider on the Domains page.`);
 	}
 	if (domain.provider === "resend") return { provider: "resend", apiKey: (await getResendClient(env)).apiKey };
 	if (domain.provider === "ses") return { provider: "ses", config: await requireAwsConfig(env) };
+	if (domain.smtpUrl?.trim()) return { provider: "smtp", url: domain.smtpUrl.trim() };
 	return { provider: "cloudflare" };
 }
 
@@ -121,7 +122,10 @@ export async function sendThroughProvider(
 	if (config.provider === "resend") return sendWithResend(env, resendClient(env, config.apiKey), message, idempotencyKey);
 	if (config.provider === "ses") return sendSesEmail(config.config, message);
 	const resolvedEnv = await withPlatformMailSettings(env);
-	const response = await resolvedEnv.EMAIL.send({
+	const senderClient = config.provider === "smtp"
+		? ((resolvedEnv.EMAIL as unknown as { withConfig?: (c: { kind: "smtp"; url: string }) => CloudflareEnv["EMAIL"] } | undefined)?.withConfig?.({ kind: "smtp", url: config.url }) ?? resolvedEnv.EMAIL)
+		: resolvedEnv.EMAIL;
+	const response = await senderClient.send({
 		from: message.from,
 		to: message.to,
 		...(message.cc?.length ? { cc: message.cc } : {}),

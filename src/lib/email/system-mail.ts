@@ -20,10 +20,21 @@ export async function sendSystemEmail(env: CloudflareEnv, input: SystemMailInput
 	if (!sender) return false;
 
 	const from = formatEmailAddress(sender.address, sender.name);
+	const domainHost = sender.address.split("@")[1]?.toLowerCase() ?? "";
+	const parentHost = domainHost.startsWith("mail.") ? domainHost.slice("mail.".length) : domainHost;
+	const [domainRow] = parentHost
+		? await getDb(resolvedEnv)
+			.select({ smtpUrl: domains.smtpUrl })
+			.from(domains)
+			.where(eq(domains.hostname, parentHost))
+			.limit(1)
+		: [];
 	const mailer = resolvedEnv.EMAIL as unknown as { configured?: boolean };
-	const config = mailer?.configured
-		? ({ provider: "cloudflare" } as const)
-		: await getOutboundProviderConfig(resolvedEnv, from);
+	const config = domainRow?.smtpUrl?.trim()
+		? ({ provider: "smtp", url: domainRow.smtpUrl.trim() } as const)
+		: mailer?.configured
+			? ({ provider: "cloudflare" } as const)
+			: await getOutboundProviderConfig(resolvedEnv, from);
 	await sendThroughProvider(resolvedEnv, config, {
 		from,
 		to: [input.to],

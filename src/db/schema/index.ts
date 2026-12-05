@@ -98,6 +98,8 @@ export const domains = sqliteTable(
 		routingEnabled: bool("routing_enabled").notNull().default(false),
 		/** The operator skipped adding/checking DNS; set until they confirm the records exist. */
 		dnsSkipped: bool("dns_skipped").notNull().default(false),
+		/** Optional per-domain SMTP URL (e.g. Gmail App Password) overriding the global SMTP_URL. */
+		smtpUrl: text("smtp_url"),
 		createdAt: timestamp("created_at")
 			.notNull()
 			.$defaultFn(() => new Date()),
