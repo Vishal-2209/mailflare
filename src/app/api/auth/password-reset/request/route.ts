@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEnv } from "@/lib/cloudflare";
+import { getEnvAsync } from "@/lib/cloudflare";
 import { passwordResetRequestSchema } from "@/lib/validators";
 import { allowLoginAttempt } from "@/lib/auth/rate-limit";
 import { verifyTurnstileToken } from "@/lib/auth/turnstile";
@@ -14,7 +14,7 @@ import { getServerTranslator } from "@/lib/i18n/server";
  * account exists or has a recovery address, so the form reveals nothing.
  */
 export async function POST(request: Request) {
-	const env = getEnv();
+	const env = await getEnvAsync();
 	let body: unknown;
 	try {
 		body = await readJsonBody(request, 16 * 1024);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertPrimaryAdmin } from "@/lib/auth/admin";
 import { requireUser } from "@/lib/auth/cookies";
 import { getBranding, updateBranding } from "@/lib/branding/service";
+import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getEnv } from "@/lib/cloudflare";
 import { BRANDING_ICON_TYPES, isBrandingIcon, MAX_BRANDING_ICON_SIZE } from "./utils";
 
@@ -17,6 +18,9 @@ export async function PUT(request: Request) {
 		assertPrimaryAdmin(await requireUser(env, request));
 	} catch {
 		return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+	}
+	if (!hasValidSessionMutationOrigin(request)) {
+		return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
 	}
 
 	const form = await request.formData();

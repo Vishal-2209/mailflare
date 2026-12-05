@@ -9,6 +9,9 @@ import type { PublicBookingRouteContext, PublicBookingSubmission } from "./types
 import { loadPublicBookingEvent, parseBookingGuestEmails } from "./utils";
 
 export async function GET(request: Request, { params }: PublicBookingRouteContext) {
+	if (process.env.ENABLE_PUBLIC_BOOKING !== "true") {
+		return NextResponse.json({ error: "Not found" }, { status: 404 });
+	}
 	const { eventId } = await params;
 	const found = await loadPublicBookingEvent(eventId, new URL(request.url).searchParams.get("username"));
 	if (!found) return NextResponse.json({ error: "Booking event not found" }, { status: 404 });
@@ -17,6 +20,9 @@ export async function GET(request: Request, { params }: PublicBookingRouteContex
 }
 
 export async function POST(request: Request, { params }: PublicBookingRouteContext) {
+	if (process.env.ENABLE_PUBLIC_BOOKING !== "true") {
+		return NextResponse.json({ error: "Not found" }, { status: 404 });
+	}
 	if (!(await allowBookingAttempt(getEnv(), request))) return NextResponse.json({ error: "Too many booking attempts. Try again in a minute." }, { status: 429 });
 	const { eventId } = await params;
 	const found = await loadPublicBookingEvent(eventId, new URL(request.url).searchParams.get("username"));

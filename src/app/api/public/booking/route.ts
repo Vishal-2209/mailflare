@@ -5,6 +5,9 @@ import { bookingEvents, users } from "@/db/schema";
 import { getEnv } from "@/lib/cloudflare";
 
 export async function GET(request: Request) {
+	if (process.env.ENABLE_PUBLIC_BOOKING !== "true") {
+		return NextResponse.json({ error: "Not found" }, { status: 404 });
+	}
 	const url = new URL(request.url);
 	const username = url.searchParams.get("username");
 	const userId = url.searchParams.get("userId");

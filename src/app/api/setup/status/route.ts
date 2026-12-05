@@ -12,6 +12,14 @@ export async function GET() {
 			hasAdminAccount(env),
 			getPrimaryDomain(env),
 		]);
+		if (adminAccountExists) {
+			return NextResponse.json({
+				hasAdminAccount: true,
+				signupsDisabled: true,
+			}, {
+				headers: { "Cache-Control": "no-store" },
+			});
+		}
 		return NextResponse.json({
 			hasAdminAccount: adminAccountExists,
 			managesDns: hasCloudflareCredentials(env),

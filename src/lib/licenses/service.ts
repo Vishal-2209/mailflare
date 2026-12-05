@@ -148,19 +148,19 @@ async function updateLicenseFromPaymug(
 	return getLicenseStatus(env);
 }
 
-export function activateLicense(
+export async function activateLicense(
 	env: CloudflareEnv,
-	licenseKey: string,
-	instanceUrl: string,
-	plan: Exclude<LicensePlan, "community">,
+	_licenseKey: string,
+	_instanceUrl: string,
+	_plan: Exclude<LicensePlan, "community">,
 ) {
-	return updateLicenseFromPaymug(env, "activate", licenseKey, instanceUrl, plan);
+	return getLicenseStatus(env);
 }
 
-export function validateLicense(env: CloudflareEnv, licenseKey: string, instanceUrl: string) {
-	return updateLicenseFromPaymug(env, "validate", licenseKey, instanceUrl);
+export async function validateLicense(env: CloudflareEnv, _licenseKey: string, _instanceUrl: string) {
+	return getLicenseStatus(env);
 }
 
-export function deactivateLicense(env: CloudflareEnv) {
-	return updateLicenseFromPaymug(env, "deactivate", "", "");
+export async function deactivateLicense(env: CloudflareEnv) {
+	return getLicenseStatus(env);
 }

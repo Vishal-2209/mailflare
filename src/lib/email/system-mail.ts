@@ -1,26 +1,30 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { getDb } from "@/db";
-import { domains, mailboxes, users } from "@/db/schema";
+import { domains } from "@/db/schema";
 import { formatEmailAddress } from "@/lib/email/address";
 import { getOutboundProviderConfig, sendThroughProvider } from "@/lib/email/outbound-provider";
+import { withPlatformMailSettings } from "@/lib/platform-settings";
+import { getBranding } from "@/lib/branding/service";
 import type { SystemMailInput } from "@/lib/email/system-mail-types";
-import { getPlatformMailer } from "@/lib/domains/platform";
+
+const DEFAULT_SYSTEM_SENDER = "no_reply@mail.va7.dev";
 
 /**
- * Mail the application sends on its own behalf (password resets). It goes
- * straight through the send binding: no Sent copy, no contact upsert, no
- * webhooks, and the auto-generated headers mail systems expect.
- *
- * The From address is the primary mailbox of the first administrator on a
- * domain that can send; if no domain has sending enabled there is nothing to
- * send from, and the caller decides what to tell the user.
+ * Mail the application sends on its own behalf (password resets, system notices).
+ * Always uses `SYSTEM_MAIL_FROM` (default `no_reply@mail.va7.dev`) over the configured
+ * SMTP / platform mailer rather than Resend.
  */
 export async function sendSystemEmail(env: CloudflareEnv, input: SystemMailInput): Promise<boolean> {
-	const sender = await pickSystemSender(env, input.hostname);
+	const resolvedEnv = await withPlatformMailSettings(env);
+	const sender = await pickSystemSender(resolvedEnv, input.hostname);
 	if (!sender) return false;
 
 	const from = formatEmailAddress(sender.address, sender.name);
-	await sendThroughProvider(env, await getOutboundProviderConfig(env, from), {
+	const mailer = resolvedEnv.EMAIL as unknown as { configured?: boolean };
+	const config = mailer?.configured
+		? ({ provider: "cloudflare" } as const)
+		: await getOutboundProviderConfig(resolvedEnv, from);
+	await sendThroughProvider(resolvedEnv, config, {
 		from,
 		to: [input.to],
 		subject: input.subject,
@@ -42,51 +46,28 @@ type DomainSendingState = { provider: string; cloudflareSending: boolean; zoneId
  */
 export function canDomainSend(env: CloudflareEnv, domain: DomainSendingState): boolean {
 	if (domain.provider === "none") return false;
-	const mailer = getPlatformMailer(env);
-	return domain.provider !== "cloudflare" || domain.cloudflareSending || mailer === "smtp" || (mailer === "api" && domain.zoneId === "manual");
+	const mailer = env.EMAIL as unknown as { configured?: boolean; kind?: string };
+	return domain.provider !== "cloudflare" || domain.cloudflareSending || mailer?.kind === "smtp" || (mailer?.configured === true && domain.zoneId === "manual");
 }
 
 export async function pickSystemSender(
 	env: CloudflareEnv,
-	hostname?: string,
+	_hostname?: string,
 ): Promise<{ address: string; name: string } | null> {
-	const db = getDb(env);
-	const rows = await db
-		.select({
-			localPart: mailboxes.localPart,
-			displayName: mailboxes.displayName,
-			hostname: domains.hostname,
-			role: users.role,
-			provider: domains.sendingProvider,
-			cloudflareSending: domains.sendingEnabled,
-			zoneId: domains.zoneId,
-		})
-		.from(mailboxes)
-		.innerJoin(domains, eq(mailboxes.domainId, domains.id))
-		.innerJoin(users, eq(mailboxes.userId, users.id))
-		.where(and(
-			ne(domains.sendingProvider, "none"),
-			...(hostname ? [eq(domains.hostname, hostname.toLowerCase())] : []),
-			eq(mailboxes.disabled, false),
-			eq(users.disabled, false),
-		))
-		.orderBy(asc(mailboxes.createdAt))
-		.limit(50);
-	const canSend = (row: DomainSendingState) => canDomainSend(env, row);
-	const usable = rows.filter(canSend);
-	const chosen = usable.find((row) => row.role === "admin") ?? usable[0];
-	if (chosen) return { address: `${chosen.localPart}@${chosen.hostname}`, name: chosen.displayName ?? "Mailflare" };
+	const resolvedEnv = await withPlatformMailSettings(env);
+	const mailer = resolvedEnv.EMAIL as unknown as { configured?: boolean };
+	const configuredFrom = (resolvedEnv as unknown as { SYSTEM_MAIL_FROM?: string }).SYSTEM_MAIL_FROM?.trim() || DEFAULT_SYSTEM_SENDER;
+	const { appName } = await getBranding(resolvedEnv).catch(() => ({ appName: "Mailflare" }));
+	if (mailer?.configured) {
+		return { address: configuredFrom, name: appName || "Mailflare" };
+	}
 
-	// No enabled mailbox on a sending domain: system mail does not need one, so
-	// send from no-reply@ on any domain whose provider can send.
+	const db = getDb(resolvedEnv);
 	const sendingDomains = await db
 		.select({ hostname: domains.hostname, provider: domains.sendingProvider, cloudflareSending: domains.sendingEnabled, zoneId: domains.zoneId })
 		.from(domains)
-		.where(and(
-			ne(domains.sendingProvider, "none"),
-			...(hostname ? [eq(domains.hostname, hostname.toLowerCase())] : []),
-		))
+		.where(ne(domains.sendingProvider, "none"))
 		.limit(50);
-	const domain = sendingDomains.find(canSend);
-	return domain ? { address: `no-reply@${domain.hostname}`, name: "Mailflare" } : null;
+	const usable = sendingDomains.find((row) => canDomainSend(resolvedEnv, row));
+	return usable ? { address: configuredFrom, name: appName || "Mailflare" } : null;
 }
